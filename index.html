@@ -3519,8 +3519,9 @@ async function testGoogleSheetsConnection() {
   try {
     const res = await fetch(url, { method: 'GET', redirect: 'follow', credentials: 'omit' });
     const data = await res.json();
-    if (data && data.status === 'OK') {
-      showToast('Koneksi Berhasil: ' + data.message, 'success');
+    if (data && (data.status === 'OK' || data.status === 'SUCCESS')) {
+      const msg = data.message || 'Server Google Sheets Teh Pedas Indonesia Aktif & Siap Digunakan';
+      showToast('Koneksi Berhasil: ' + msg, 'success');
     } else {
       showToast('Respons diterima, siap disinkronkan.', 'info');
     }
