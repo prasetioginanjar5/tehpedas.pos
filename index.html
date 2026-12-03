@@ -1,0 +1,3740 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#D32F2F" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>TEH PEDAS INDONESIA — Smart POS & Finance Management</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono untuk Struk -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            brand: {
+              red: '#D32F2F',
+              bright: '#E53935',
+              maroon: '#7B0000',
+              dark: '#5C0000',
+              gold: '#FFC107',
+              amber: '#FFD54F',
+              cream: '#FFF8F6'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- SheetJS (XLSX) untuk Export Excel Multi-Sheet -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- jsPDF & AutoTable untuk Export PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #FFF8F6;
+      color: #1F2937;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 8px; }
+    ::-webkit-scrollbar-thumb { background: #D32F2F; border-radius: 8px; }
+    ::-webkit-scrollbar-thumb:hover { background: #7B0000; }
+
+    /* Gaya Thermal Receipt 57mm / 58mm */
+    .thermal-preview {
+      width: 58mm;
+      max-width: 100%;
+      background: #FFFFFF;
+      color: #000000;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      line-height: 1.35;
+      padding: 8px;
+      margin: 0 auto;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+      border-top: 4px dashed #D32F2F;
+      border-bottom: 4px dashed #D32F2F;
+    }
+
+    @media print {
+      @page {
+        size: 58mm auto;
+        margin: 0mm;
+      }
+      html, body {
+        width: 58mm;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #FFFFFF !important;
+      }
+      body * {
+        visibility: hidden;
+      }
+      #print-receipt-area, #print-receipt-area * {
+        visibility: visible;
+      }
+      #print-receipt-area {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 58mm;
+        padding: 2mm 3mm;
+        margin: 0;
+        box-shadow: none !important;
+        border: none !important;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px;
+        line-height: 1.3;
+        color: #000 !important;
+        background: #FFF !important;
+      }
+    }
+
+    .touch-btn {
+      min-height: 44px;
+      transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+    .touch-btn:active {
+      transform: scale(0.97);
+    }
+
+    .chili-badge {
+      background: linear-gradient(135deg, #D32F2F 0%, #7B0000 100%);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-brand-red selection:text-white">
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-[92vw] sm:max-w-sm pointer-events-none"></div>
+
+  <!-- MODAL UNIVERSAL -->
+  <div id="modal-overlay" onclick="if(event.target === this) closeModal()" class="fixed inset-0 bg-black/60 backdrop-blur-xs z-[80] hidden items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div id="modal-box" class="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto border-2 border-red-100 transform transition-all">
+      <!-- Konten modal dirender secara dinamis -->
+    </div>
+  </div>
+
+  <!-- AREA CETAK KHUSUS THERMAL 57/58MM -->
+  <div id="print-receipt-area" class="hidden print:block"></div>
+
+  <!-- =========================================================
+       HALAMAN 1: LOGIN GOOGLE OAUTH & ROLE ACCESS
+       ========================================================= -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-brand-maroon via-brand-red to-brand-bright relative overflow-hidden">
+    <div class="absolute -top-24 -left-24 w-72 h-72 bg-brand-gold/20 rounded-full blur-3xl"></div>
+    <div class="absolute -bottom-24 -right-24 w-80 h-80 bg-black/30 rounded-full blur-3xl"></div>
+
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden z-10 border border-white/20">
+      <div class="bg-gradient-to-r from-brand-maroon to-brand-red p-6 sm:p-8 text-center text-white relative">
+        <div class="w-20 h-20 mx-auto bg-white rounded-2xl shadow-lg flex items-center justify-center mb-3 border-4 border-brand-gold overflow-hidden" id="login-logo-box">
+          <svg viewBox="0 0 64 64" class="w-14 h-14">
+            <path d="M18 18 H46 L42 54 C41.8 56 40 58 38 58 H26 C24 58 22.2 56 22 54 Z" fill="#E53935" stroke="#7B0000" stroke-width="2.5"/>
+            <path d="M15 18 H49" stroke="#FFC107" stroke-width="4" stroke-linecap="round"/>
+            <path d="M36 6 L31 24" stroke="#FFC107" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M38 30 C44 33 44 43 35 48 C37 41 34 36 38 30 Z" fill="#FFC107"/>
+            <circle cx="27" cy="36" r="3" fill="#FFF" opacity="0.7"/>
+            <circle cx="29" cy="45" r="2.5" fill="#FFF" opacity="0.7"/>
+          </svg>
+        </div>
+        <span class="inline-block px-3 py-1 bg-brand-gold text-brand-maroon text-xs font-extrabold rounded-full tracking-wider uppercase mb-2 shadow-xs">
+          Smart POS & Finance
+        </span>
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight" id="login-shop-name">TEH PEDAS INDONESIA</h1>
+        <p class="text-red-100 text-xs sm:text-sm mt-1" id="login-shop-slogan">Segarnya Es Teh, Nendang Pedasnya!</p>
+      </div>
+
+      <div class="p-6 sm:p-8 space-y-5">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs text-amber-900 flex items-start gap-2.5">
+          <i data-lucide="shield-check" class="w-5 h-5 text-brand-red shrink-0 mt-0.5"></i>
+          <div>
+            <p class="font-bold text-brand-maroon">Autentikasi Aman Berbasis Role (RBAC)</p>
+            <p class="mt-0.5 text-amber-800">Masuk menggunakan akun Gmail terdaftar. Sistem tidak pernah meminta atau menyimpan kata sandi Gmail Anda.</p>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">Alamat Email Google (Gmail)</label>
+          <div class="relative">
+            <input type="email" id="login-email-input" placeholder="contoh: owner@tehpedas.id" class="w-full pl-11 pr-4 py-3.5 rounded-2xl border-2 border-gray-200 focus:border-brand-red focus:outline-none text-sm font-medium transition" />
+            <i data-lucide="mail" class="w-5 h-5 text-gray-400 absolute left-3.5 top-3.5"></i>
+          </div>
+        </div>
+
+        <button onclick="handleGoogleOAuthLogin()" class="w-full touch-btn bg-white hover:bg-gray-50 text-gray-800 font-bold py-3.5 px-4 rounded-2xl border-2 border-gray-300 shadow-sm flex items-center justify-center gap-3 text-sm">
+          <svg class="w-5 h-5" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+          </svg>
+          <span>Lanjutkan dengan Google OAuth</span>
+        </button>
+
+        <div class="pt-2 border-t border-gray-100">
+          <p class="text-[11px] font-bold text-gray-500 uppercase tracking-wider text-center mb-2.5">Akses Cepat Pengujian (3 Tingkatan Role)</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="quickLogin('owner@tehpedas.id')" class="touch-btn p-2.5 rounded-2xl bg-red-50 hover:bg-red-100 border border-red-200 text-center transition">
+              <div class="w-8 h-8 mx-auto rounded-xl bg-brand-red text-white flex items-center justify-center mb-1">
+                <i data-lucide="crown" class="w-4 h-4"></i>
+              </div>
+              <div class="text-xs font-extrabold text-brand-maroon">ADMIN</div>
+              <div class="text-[10px] text-gray-500 truncate">Owner Penuh</div>
+            </button>
+
+            <button onclick="quickLogin('keuangan@tehpedas.id')" class="touch-btn p-2.5 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-center transition">
+              <div class="w-8 h-8 mx-auto rounded-xl bg-amber-500 text-white flex items-center justify-center mb-1">
+                <i data-lucide="wallet" class="w-4 h-4"></i>
+              </div>
+              <div class="text-xs font-extrabold text-amber-900">KEUANGAN</div>
+              <div class="text-[10px] text-gray-500 truncate">Finance & Laba</div>
+            </button>
+
+            <button onclick="quickLogin('kasir@tehpedas.id')" class="touch-btn p-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-center transition">
+              <div class="w-8 h-8 mx-auto rounded-xl bg-emerald-600 text-white flex items-center justify-center mb-1">
+                <i data-lucide="store" class="w-4 h-4"></i>
+              </div>
+              <div class="text-xs font-extrabold text-emerald-900">KASIR</div>
+              <div class="text-[10px] text-gray-500 truncate">POS & Struk</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       HALAMAN 2: APLIKASI UTAMA (SHELL RESPONSIVE)
+       ========================================================= -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col lg:flex-row">
+
+    <!-- SIDEBAR DESKTOP & DRAWER MOBILE -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/50 z-40 hidden lg:hidden"></div>
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-50 h-screen w-72 bg-gradient-to-b from-brand-maroon via-brand-dark to-[#3D0000] text-white flex flex-col transition-transform duration-300 -translate-x-full lg:translate-x-0 shadow-2xl">
+      <div class="p-5 border-b border-white/10 flex items-center justify-between">
+        <div class="flex items-center gap-3 overflow-hidden">
+          <div class="w-11 h-11 rounded-2xl bg-white flex items-center justify-center shrink-0 border-2 border-brand-gold overflow-hidden" id="sidebar-logo-box">
+            <span class="text-brand-red font-black text-lg">TP</span>
+          </div>
+          <div class="truncate">
+            <h2 class="font-extrabold text-sm tracking-tight text-white truncate" id="sidebar-shop-name">TEH PEDAS INDONESIA</h2>
+            <span class="inline-flex items-center gap-1 text-[11px] font-bold text-brand-gold">
+              <span class="w-2 h-2 rounded-full bg-brand-gold animate-pulse"></span> Smart POS v2.6
+            </span>
+          </div>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden p-2 rounded-xl bg-white/10 text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="px-4 py-3 mx-3 mt-3 rounded-2xl bg-white/10 border border-white/10 flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-brand-gold text-brand-maroon font-extrabold flex items-center justify-center text-sm shrink-0" id="user-avatar-initials">AD</div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-bold text-white truncate" id="sidebar-user-name">Owner Teh Pedas</p>
+          <p class="text-[10px] text-red-200 truncate" id="sidebar-user-email">owner@tehpedas.id</p>
+          <span class="inline-block mt-0.5 px-2 py-0.5 text-[10px] font-extrabold rounded-md bg-brand-gold text-brand-maroon uppercase" id="sidebar-user-role">ADMIN</span>
+        </div>
+      </div>
+
+      <nav id="sidebar-nav" class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <!-- Dirender via JS -->
+      </nav>
+
+      <div class="p-3 border-t border-white/10 space-y-2">
+        <button onclick="openSyncConfirmationModal()" class="w-full py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold flex items-center justify-between transition">
+          <span class="flex items-center gap-2">
+            <span id="sync-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span id="sync-status-text">Online • Tersinkron</span>
+          </span>
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-brand-gold" id="sync-icon"></i>
+        </button>
+        <button onclick="logoutUser()" class="w-full py-2.5 px-3 rounded-xl bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold flex items-center justify-center gap-2 transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <span>Keluar / Logout</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- KONTEN UTAMA -->
+    <div class="flex-1 flex flex-col min-w-0 pb-20 lg:pb-6">
+      <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-red-100 px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleSidebar(true)" class="lg:hidden p-2.5 rounded-2xl bg-red-50 text-brand-red hover:bg-red-100">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div class="min-w-0">
+            <h1 id="page-title" class="text-base sm:text-xl font-extrabold text-brand-maroon truncate">Kasir / Point of Sale</h1>
+            <p id="page-subtitle" class="text-[11px] sm:text-xs text-gray-500 truncate">Transaksi cepat dengan perhitungan promo & HPP otomatis</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="openSyncConfirmationModal()" id="header-sync-btn" class="px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-1.5 hover:bg-emerald-100 transition" title="Status Auto-Sync Real-Time 2 Arah">
+            <span id="realtime-pulse-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span>
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-brand-red" id="header-sync-icon"></i>
+            <span class="hidden sm:inline" id="header-sync-label">Live Sync 2-Arah</span>
+            <span id="pending-sync-badge" class="hidden px-1.5 py-0.2 bg-brand-red text-white rounded-full text-[10px]">0</span>
+          </button>
+
+          <button onclick="navigateTo('pos')" class="px-3.5 py-2 rounded-2xl bg-brand-red hover:bg-brand-maroon text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+            <span class="hidden sm:inline">POS Kasir</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="flex-1 p-3 sm:p-5 lg:p-6 max-w-[1600px] w-full mx-auto">
+        <!-- Halaman dirender secara dinamis -->
+      </main>
+    </div>
+
+    <!-- BOTTOM NAVIGATION BAR KHUSUS HP ANDROID -->
+    <nav id="mobile-bottom-nav" class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-red-100 lg:hidden grid grid-cols-5 py-1.5 px-1 shadow-[0_-4px_15px_rgba(0,0,0,0.06)]">
+      <!-- Dirender via JS sesuai role -->
+    </nav>
+  </div>
+
+<script>
+/**
+ * ============================================================================
+ * TEH PEDAS INDONESIA — SMART POS & FINANCE MANAGEMENT
+ * Arsitektur: Offline-First IndexedDB + Google Sheets Auto-Sync 2 Arah + RBAC
+ * ============================================================================
+ */
+
+const DB_NAME = 'TehPedasIndonesia_DB';
+const DB_VERSION = 1;
+
+const DEFAULT_PROFILE = {
+  id: 'main_profile',
+  shopName: '',
+  logo: '',
+  address: '',
+  phone: '',
+  email: '',
+  ownerName: '',
+  defaultCashier: '',
+  slogan: '',
+  website: '',
+  socialMedia: '',
+  currency: 'IDR',
+  dateFormat: 'DD/MM/YYYY HH:mm',
+  receiptFooter: '',
+  thermalWidth: '58mm'
+};
+
+const DEFAULT_USERS = [
+  { id: 'u1', name: 'Owner Teh Pedas (Admin)', email: 'owner@tehpedas.id', role: 'ADMIN', active: true, createdAt: '2026-01-01' },
+  { id: 'u2', name: 'Staf Keuangan', email: 'keuangan@tehpedas.id', role: 'KEUANGAN', active: true, createdAt: '2026-01-01' },
+  { id: 'u3', name: 'Kasir Shift 1', email: 'kasir@tehpedas.id', role: 'KASIR', active: true, createdAt: '2026-01-01' }
+];
+
+const DEFAULT_PRODUCTS = [
+  { id: 'p_orig', name: 'Original Tea', category: 'Original', price: 3000, hpp: 2100, hasSpicyLevel: false, active: true, color: '#D97706', icon: '🧋', stockItemId: 'inv_teh_orig', stockUsage: 1 },
+  { id: 'p_pine', name: 'Pineapple', category: 'Rasa Buah', price: 5000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#EAB308', icon: '🍍', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_lemo', name: 'Lemon', category: 'Rasa Buah', price: 6000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#CA8A04', icon: '🍋', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_appl', name: 'Apple', category: 'Rasa Buah', price: 6000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#16A34A', icon: '🍏', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_oran', name: 'Orange', category: 'Rasa Buah', price: 7000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#EA580C', icon: '🍊', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_leci', name: 'Leci', category: 'Rasa Buah', price: 7000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#EC4899', icon: '🍒', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_stra', name: 'Strawberry', category: 'Rasa Buah', price: 7000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#E11D48', icon: '🍓', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_mang', name: 'Mango', category: 'Rasa Buah', price: 8000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#F59E0B', icon: '🥭', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_grap', name: 'Grape', category: 'Rasa Buah', price: 8000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#7C3AED', icon: '🍇', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_peac', name: 'Peach', category: 'Rasa Buah', price: 9000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#FB7185', icon: '🍑', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_guav', name: 'Guava', category: 'Rasa Buah', price: 9000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#F43F5E', icon: '🍈', stockItemId: 'inv_perisa_buah', stockUsage: 1 },
+  { id: 'p_blac', name: 'Blackcurrant', category: 'Rasa Buah', price: 10000, hpp: 3950, hasSpicyLevel: true, active: true, color: '#4C1D95', icon: '🫐', stockItemId: 'inv_perisa_buah', stockUsage: 1 }
+];
+
+const DEFAULT_INVENTORY = [];
+
+const DEFAULT_PROMOS = [
+  {
+    id: 'PROMO_A',
+    code: 'PROMO A',
+    name: 'Beli 1 Gratis Original',
+    description: 'Setiap pembelian 1 cup es teh harga minimal Rp8.000 gratis 1 cup Original Tea (normal Rp3.000).',
+    minPrice: 8000,
+    minQty: 1,
+    bundlePrice: 0,
+    freeProductId: 'p_orig',
+    freeQtyPerUnit: 1,
+    active: true,
+    startDate: '2026-01-01',
+    endDate: '2027-12-31'
+  },
+  {
+    id: 'PROMO_B',
+    code: 'PROMO B',
+    name: 'Paket 2 Cup Rp15.000',
+    description: 'Setiap pembelian 2 cup es teh harga masing-masing minimal Rp8.000 cukup bayar Rp15.000.',
+    minPrice: 8000,
+    minQty: 2,
+    bundlePrice: 15000,
+    freeProductId: null,
+    freeQtyPerUnit: 0,
+    active: true,
+    startDate: '2026-01-01',
+    endDate: '2027-12-31'
+  },
+  {
+    id: 'PROMO_C',
+    code: 'PROMO C',
+    name: 'Beli 2 Gratis Original',
+    description: 'Setiap pembelian 2 cup es teh harga masing-masing minimal Rp8.000 gratis 1 cup Original Tea.',
+    minPrice: 8000,
+    minQty: 2,
+    bundlePrice: 0,
+    freeProductId: 'p_orig',
+    freeQtyPerUnit: 1,
+    active: true,
+    startDate: '2026-01-01',
+    endDate: '2027-12-31'
+  }
+];
+
+const DEFAULT_SETTINGS = {
+  id: 'app_settings',
+  googleSheetsWebAppUrl: '',
+  autoSync: true,
+  realtimePollingIntervalSec: 15,
+  allowPromoCombination: false,
+  spicyExtraCost: 0,
+  initialCashBalance: 0,
+  lastSyncAt: null,
+  lastSyncStatus: 'Auto-Sync Real-Time Siap (Menunggu URL Web App)'
+};
+
+let dbInstance = null;
+
+const AppState = {
+  currentUser: null,
+  currentPage: 'pos',
+  profile: { ...DEFAULT_PROFILE },
+  users: [],
+  products: [],
+  inventory: [],
+  promos: [],
+  transactions: [],
+  stockMutations: [],
+  cashEntries: [],
+  activityLogs: [],
+  settings: { ...DEFAULT_SETTINGS },
+  cart: [],
+  selectedPromoId: 'AUTO',
+  selectedCategory: 'SEMUA',
+  searchQuery: '',
+  paymentMethod: 'Tunai',
+  cashReceived: 0,
+  isSyncing: false,
+  autoPushTimer: null,
+  pollingTimer: null
+};
+
+// ============================================================================
+// 1. UTILITAS FORMAT & HELPER
+// ============================================================================
+function formatRp(num) {
+  const n = Math.round(Number(num) || 0);
+  return 'Rp' + n.toLocaleString('id-ID');
+}
+
+function todayStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatDateTime(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const day = String(d.getDate()).padStart(2, '0');
+  const mon = String(d.getMonth() + 1).padStart(2, '0');
+  const yr = d.getFullYear();
+  const hr = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${day}/${mon}/${yr} ${hr}:${min}`;
+}
+
+function generateId(prefix = 'ID') {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+}
+
+function generateTxNumber() {
+  const d = new Date();
+  const stamp = `${String(d.getFullYear()).slice(-2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `TPI-${stamp}-${rand}`;
+}
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+  const colors = {
+    success: 'bg-emerald-600 text-white border-emerald-700',
+    error: 'bg-red-600 text-white border-red-800',
+    warning: 'bg-amber-500 text-brand-maroon border-amber-600',
+    info: 'bg-brand-maroon text-white border-red-900'
+  };
+  const el = document.createElement('div');
+  el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 transform transition-all duration-300 ${colors[type] || colors.info}`;
+  el.innerHTML = `<span class="flex-1">${message}</span>`;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(-8px)';
+    setTimeout(() => el.remove(), 300);
+  }, 3500);
+}
+
+// ============================================================================
+// 2. INDEXEDDB STORAGE ENGINE (OFFLINE-FIRST)
+// ============================================================================
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (dbInstance) return resolve(dbInstance);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      const stores = ['profile', 'users', 'products', 'inventory', 'promos', 'transactions', 'stockMutations', 'cashEntries', 'activityLogs', 'settings'];
+      stores.forEach(s => {
+        if (!db.objectStoreNames.contains(s)) {
+          db.createObjectStore(s, { keyPath: 'id' });
+        }
+      });
+    };
+    req.onsuccess = (e) => {
+      dbInstance = e.target.result;
+      resolve(dbInstance);
+    };
+    req.onerror = (e) => reject(e.target.error);
+  });
+}
+
+async function dbGetAll(storeName) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbPut(storeName, item) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const req = tx.objectStore(storeName).put(item);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbClear(storeName) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(storeName, 'readwrite');
+    const req = tx.objectStore(storeName).clear();
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function seedAndLoadDatabase() {
+  const profiles = await dbGetAll('profile');
+  if (profiles.length === 0) {
+    await dbPut('profile', { ...DEFAULT_PROFILE });
+    AppState.profile = { ...DEFAULT_PROFILE };
+  } else {
+    AppState.profile = { ...DEFAULT_PROFILE, ...profiles[0] };
+  }
+
+  const settingsList = await dbGetAll('settings');
+  if (settingsList.length === 0) {
+    await dbPut('settings', { ...DEFAULT_SETTINGS });
+    AppState.settings = { ...DEFAULT_SETTINGS };
+  } else {
+    AppState.settings = { ...DEFAULT_SETTINGS, ...settingsList[0] };
+  }
+
+  const users = await dbGetAll('users');
+  if (users.length === 0) {
+    for (const u of DEFAULT_USERS) await dbPut('users', u);
+    AppState.users = [...DEFAULT_USERS];
+  } else {
+    AppState.users = users;
+  }
+
+  const products = await dbGetAll('products');
+  if (products.length === 0) {
+    for (const p of DEFAULT_PRODUCTS) await dbPut('products', p);
+    AppState.products = [...DEFAULT_PRODUCTS];
+  } else {
+    AppState.products = products;
+  }
+
+  const inventory = await dbGetAll('inventory');
+  if (inventory.length === 0 && DEFAULT_INVENTORY.length > 0) {
+    for (const inv of DEFAULT_INVENTORY) await dbPut('inventory', inv);
+    AppState.inventory = [...DEFAULT_INVENTORY];
+  } else {
+    AppState.inventory = inventory;
+  }
+
+  const promos = await dbGetAll('promos');
+  if (promos.length === 0) {
+    for (const pr of DEFAULT_PROMOS) await dbPut('promos', pr);
+    AppState.promos = [...DEFAULT_PROMOS];
+  } else {
+    AppState.promos = promos;
+  }
+
+  AppState.transactions = (await dbGetAll('transactions')).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  AppState.stockMutations = (await dbGetAll('stockMutations')).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  AppState.cashEntries = (await dbGetAll('cashEntries')).sort((a, b) => new Date(b.date) - new Date(a.date));
+  AppState.activityLogs = (await dbGetAll('activityLogs')).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+}
+
+async function logActivity(action, detail) {
+  const log = {
+    id: generateId('LOG'),
+    timestamp: new Date().toISOString(),
+    userName: AppState.currentUser ? AppState.currentUser.name : 'Sistem',
+    userEmail: AppState.currentUser ? AppState.currentUser.email : '-',
+    userRole: AppState.currentUser ? AppState.currentUser.role : 'SYSTEM',
+    action,
+    detail,
+    synced: false
+  };
+  AppState.activityLogs.unshift(log);
+  await dbPut('activityLogs', log);
+  updatePendingSyncBadge();
+}
+
+// ============================================================================
+// 3. MODAL UNIVERSAL DENGAN TOMBOL CLOSE (X) & KEYBOARD ESC
+// ============================================================================
+function openModal(innerHtml, maxWidthClass = 'max-w-lg') {
+  const overlay = document.getElementById('modal-overlay');
+  const box = document.getElementById('modal-box');
+  if (!overlay || !box) return;
+  box.className = `relative bg-white rounded-3xl shadow-2xl w-full ${maxWidthClass} max-h-[92vh] overflow-y-auto border-2 border-red-100 transform transition-all`;
+  box.innerHTML = `
+    <button type="button" onclick="closeModal()" aria-label="Tutup dialog" title="Tutup (Esc)" class="absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full bg-red-50 hover:bg-brand-red text-brand-maroon hover:text-white flex items-center justify-center shadow-xs transition">
+      <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+    ${innerHtml}
+  `;
+  overlay.classList.remove('hidden');
+  overlay.classList.add('flex');
+  if (window.lucide) lucide.createIcons();
+}
+
+function closeModal() {
+  const overlay = document.getElementById('modal-overlay');
+  if (!overlay) return;
+  overlay.classList.add('hidden');
+  overlay.classList.remove('flex');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeModal();
+});
+
+// ============================================================================
+// 4. SISTEM AUTENTIKASI GOOGLE OAUTH & NAVIGASI RBAC
+// ============================================================================
+function updateBrandUI() {
+  const p = AppState.profile;
+  const displayShopName = (p.shopName && p.shopName.trim()) ? p.shopName : 'TEH PEDAS INDONESIA';
+  const displaySlogan = (p.slogan && p.slogan.trim()) ? p.slogan : 'Segarnya Es Teh, Nendang Pedasnya!';
+  const loginName = document.getElementById('login-shop-name');
+  const loginSlogan = document.getElementById('login-shop-slogan');
+  const sideName = document.getElementById('sidebar-shop-name');
+  if (loginName) loginName.textContent = displayShopName;
+  if (loginSlogan) loginSlogan.textContent = displaySlogan;
+  if (sideName) sideName.textContent = displayShopName;
+
+  if (p.logo) {
+    const imgHtml = `<img src="${p.logo}" alt="Logo" class="w-full h-full object-cover" />`;
+    const loginLogo = document.getElementById('login-logo-box');
+    const sideLogo = document.getElementById('sidebar-logo-box');
+    if (loginLogo) loginLogo.innerHTML = imgHtml;
+    if (sideLogo) sideLogo.innerHTML = imgHtml;
+  }
+}
+
+function quickLogin(email) {
+  const input = document.getElementById('login-email-input');
+  if (input) input.value = email;
+  handleGoogleOAuthLogin();
+}
+
+async function handleGoogleOAuthLogin() {
+  const email = (document.getElementById('login-email-input')?.value || '').trim().toLowerCase();
+  if (!email || !email.includes('@')) {
+    return showToast('Masukkan alamat email Google (Gmail) yang valid!', 'error');
+  }
+
+  const user = AppState.users.find(u => u.email.toLowerCase() === email);
+  if (!user) {
+    return showToast('Email belum terdaftar. Hubungi Admin untuk mendaftarkan akun Gmail Anda.', 'error');
+  }
+  if (!user.active) {
+    return showToast('Akun Gmail Anda sedang dinonaktifkan oleh Admin.', 'error');
+  }
+
+  AppState.currentUser = user;
+  localStorage.setItem('tpi_logged_in_email', user.email);
+
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('app-shell').classList.remove('hidden');
+
+  const initials = user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  document.getElementById('user-avatar-initials').textContent = initials;
+  document.getElementById('sidebar-user-name').textContent = user.name;
+  document.getElementById('sidebar-user-email').textContent = user.email;
+  document.getElementById('sidebar-user-role').textContent = user.role;
+
+  await logActivity('LOGIN_OAUTH', `Login berhasil menggunakan Google OAuth (${user.role})`);
+  renderNavigationMenus();
+  navigateTo(user.role === 'KASIR' ? 'pos' : 'dashboard');
+  startRealtimePollingEngine();
+  showToast(`Selamat datang, ${user.name} (${user.role})`, 'success');
+}
+
+async function logoutUser() {
+  if (AppState.currentUser) {
+    await logActivity('LOGOUT', `Pengguna ${AppState.currentUser.email} keluar dari sistem`);
+  }
+  AppState.currentUser = null;
+  localStorage.removeItem('tpi_logged_in_email');
+  if (AppState.pollingTimer) clearInterval(AppState.pollingTimer);
+  document.getElementById('app-shell').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+}
+
+function toggleSidebar(open) {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('sidebar-backdrop');
+  if (!sb || !bd) return;
+  if (open) {
+    sb.classList.remove('-translate-x-full');
+    bd.classList.remove('hidden');
+  } else {
+    sb.classList.add('-translate-x-full');
+    bd.classList.add('hidden');
+  }
+}
+
+function getAllowedMenus(role) {
+  const all = [
+    { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard', roles: ['ADMIN', 'KEUANGAN'] },
+    { id: 'pos', label: 'Kasir (POS)', icon: 'shopping-bag', roles: ['ADMIN', 'KASIR'] },
+    { id: 'transactions', label: 'Transaksi', icon: 'receipt', roles: ['ADMIN', 'KEUANGAN', 'KASIR'] },
+    { id: 'products', label: 'Produk & HPP', icon: 'cup-soda', roles: ['ADMIN'] },
+    { id: 'promos', label: 'Promo', icon: 'percent', roles: ['ADMIN'] },
+    { id: 'inventory', label: 'Stok Barang', icon: 'boxes', roles: ['ADMIN', 'KEUANGAN', 'KASIR'] },
+    { id: 'finance', label: 'Keuangan & Kas', icon: 'wallet', roles: ['ADMIN', 'KEUANGAN'] },
+    { id: 'reports', label: 'Laporan', icon: 'bar-chart-3', roles: ['ADMIN', 'KEUANGAN'] },
+    { id: 'users', label: 'Pengguna', icon: 'users', roles: ['ADMIN'] },
+    { id: 'profile', label: 'Profil Kedai', icon: 'store', roles: ['ADMIN'] },
+    { id: 'settings', label: 'Pengaturan & Sync', icon: 'settings', roles: ['ADMIN'] }
+  ];
+  return all.filter(m => m.roles.includes(role));
+}
+
+function renderNavigationMenus() {
+  const role = AppState.currentUser?.role || 'KASIR';
+  const menus = getAllowedMenus(role);
+  const nav = document.getElementById('sidebar-nav');
+  if (nav) {
+    nav.innerHTML = menus.map(m => `
+      <button onclick="navigateTo('${m.id}'); toggleSidebar(false);" data-nav="${m.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-xs font-bold transition ${AppState.currentPage === m.id ? 'bg-brand-gold text-brand-maroon shadow-md' : 'text-red-100 hover:bg-white/10'}">
+        <i data-lucide="${m.icon}" class="w-4 h-4 shrink-0"></i>
+        <span class="truncate">${m.label}</span>
+      </button>
+    `).join('');
+  }
+
+  const mobNav = document.getElementById('mobile-bottom-nav');
+  if (mobNav) {
+    mobNav.innerHTML = menus.slice(0, 5).map(m => `
+      <button onclick="navigateTo('${m.id}')" class="flex flex-col items-center justify-center py-1 text-[10px] font-bold ${AppState.currentPage === m.id ? 'text-brand-red' : 'text-gray-500'}">
+        <i data-lucide="${m.icon}" class="w-4 h-4 mb-0.5"></i>
+        <span class="truncate max-w-[60px]">${m.label}</span>
+      </button>
+    `).join('');
+  }
+  if (window.lucide) lucide.createIcons();
+}
+
+function navigateTo(pageId) {
+  const role = AppState.currentUser?.role || 'KASIR';
+  const allowed = getAllowedMenus(role).map(m => m.id);
+  if (!allowed.includes(pageId)) {
+    pageId = allowed[0] || 'pos';
+  }
+  AppState.currentPage = pageId;
+  renderNavigationMenus();
+
+  const titles = {
+    dashboard: ['Dashboard Utama', 'Ringkasan penjualan, laba bersih, HPP & peringatan stok'],
+    pos: ['Kasir / Point of Sale', 'Transaksi cepat dengan pilihan level pedas, promo & HPP otomatis'],
+    transactions: ['Riwayat Transaksi', 'Daftar seluruh transaksi penjualan, cetak ulang struk & pembatalan'],
+    products: ['Manajemen Produk & HPP', 'Kelola daftar menu, harga jual, HPP & kategori produk'],
+    promos: ['Pengaturan Promo Otomatis', 'Atur ketentuan Promo A, Promo B, dan Promo C'],
+    inventory: ['Stok Barang & Persediaan', 'Kontrol bahan baku, kemasan, mutasi & kartu stok'],
+    finance: ['Keuangan & Buku Kas', 'Pencatatan kas masuk, kas keluar & biaya operasional'],
+    reports: ['Laporan & Analisis Usaha', 'Laporan keuangan lengkap dengan Export PDF & Excel Multi-Sheet'],
+    users: ['Manajemen Pengguna', 'Atur hak akses akun Google/Gmail (Admin, Keuangan, Kasir)'],
+    profile: ['Identitas & Profil Kedai', 'Informasi kedai yang tampil otomatis di struk & laporan'],
+    settings: ['Pengaturan & Sinkronisasi Cloud', 'Koneksi Google Sheets 2-Arah, Backup & Restore Database']
+  };
+
+  const [t, s] = titles[pageId] || ['Teh Pedas Indonesia', 'Smart POS'];
+  document.getElementById('page-title').textContent = t;
+  document.getElementById('page-subtitle').textContent = s;
+
+  const container = document.getElementById('main-content');
+  if (!container) return;
+
+  switch (pageId) {
+    case 'dashboard': renderDashboardPage(container); break;
+    case 'pos': renderPOSPage(container); break;
+    case 'transactions': renderTransactionsPage(container); break;
+    case 'products': renderProductsPage(container); break;
+    case 'promos': renderPromosPage(container); break;
+    case 'inventory': renderInventoryPage(container); break;
+    case 'finance': renderFinancePage(container); break;
+    case 'reports': renderReportsPage(container); break;
+    case 'users': renderUsersPage(container); break;
+    case 'profile': renderProfilePage(container); break;
+    case 'settings': renderSettingsPage(container); break;
+  }
+  if (window.lucide) lucide.createIcons();
+}
+
+// ============================================================================
+// 5. ENGINE PROMO OTOMATIS (PROMO A, PROMO B, PROMO C) & KALKULASI HPP
+// ============================================================================
+function calculateCartFinancials() {
+  const subtotal = AppState.cart.reduce((sum, item) => sum + (item.unitPrice * item.qty), 0);
+  const soldHpp = AppState.cart.reduce((sum, item) => sum + (item.unitHpp * item.qty), 0);
+  const activePromos = AppState.promos.filter(p => p.active);
+
+  const eligiblePromos = [];
+  const origProd = AppState.products.find(p => p.id === 'p_orig') || { id: 'p_orig', name: 'Original Tea', price: 3000, hpp: 2100 };
+
+  for (const pr of activePromos) {
+    const qualifyingItems = AppState.cart.filter(item => item.unitPrice >= (Number(pr.minPrice) || 8000));
+    const qualifyingQty = qualifyingItems.reduce((s, i) => s + i.qty, 0);
+
+    if (pr.id === 'PROMO_A' && qualifyingQty >= 1) {
+      const freeQty = qualifyingQty * (Number(pr.freeQtyPerUnit) || 1);
+      eligiblePromos.push({
+        promoId: pr.id,
+        code: pr.code,
+        name: pr.name,
+        discountAmount: 0,
+        freeItems: [{ productId: origProd.id, name: origProd.name, qty: freeQty, unitPrice: origProd.price, unitHpp: origProd.hpp }],
+        freeValue: freeQty * origProd.price,
+        freeHpp: freeQty * origProd.hpp,
+        benefitValue: freeQty * origProd.price
+      });
+    } else if (pr.id === 'PROMO_B' && qualifyingQty >= 2) {
+      const pairs = Math.floor(qualifyingQty / 2);
+      const expandedUnits = [];
+      qualifyingItems.forEach(it => {
+        for (let k = 0; k < it.qty; k++) expandedUnits.push(it.unitPrice);
+      });
+      expandedUnits.sort((a, b) => b - a);
+      let normalPairTotal = 0;
+      for (let i = 0; i < pairs * 2; i++) normalPairTotal += expandedUnits[i];
+      const bundleTotal = pairs * (Number(pr.bundlePrice) || 15000);
+      const disc = Math.max(0, normalPairTotal - bundleTotal);
+      if (disc > 0) {
+        eligiblePromos.push({
+          promoId: pr.id,
+          code: pr.code,
+          name: pr.name,
+          discountAmount: disc,
+          freeItems: [],
+          freeValue: 0,
+          freeHpp: 0,
+          benefitValue: disc
+        });
+      }
+    } else if (pr.id === 'PROMO_C' && qualifyingQty >= 2) {
+      const pairs = Math.floor(qualifyingQty / 2);
+      const freeQty = pairs * (Number(pr.freeQtyPerUnit) || 1);
+      eligiblePromos.push({
+        promoId: pr.id,
+        code: pr.code,
+        name: pr.name,
+        discountAmount: 0,
+        freeItems: [{ productId: origProd.id, name: origProd.name, qty: freeQty, unitPrice: origProd.price, unitHpp: origProd.hpp }],
+        freeValue: freeQty * origProd.price,
+        freeHpp: freeQty * origProd.hpp,
+        benefitValue: freeQty * origProd.price
+      });
+    }
+  }
+
+  let appliedPromo = null;
+  if (AppState.selectedPromoId === 'NONE') {
+    appliedPromo = null;
+  } else if (AppState.selectedPromoId !== 'AUTO') {
+    appliedPromo = eligiblePromos.find(p => p.promoId === AppState.selectedPromoId) || null;
+  } else if (eligiblePromos.length > 0) {
+    appliedPromo = [...eligiblePromos].sort((a, b) => b.benefitValue - a.benefitValue)[0];
+  }
+
+  const discountAmount = appliedPromo ? appliedPromo.discountAmount : 0;
+  const freeItems = appliedPromo ? appliedPromo.freeItems : [];
+  const freeValue = appliedPromo ? appliedPromo.freeValue : 0;
+  const freeHpp = appliedPromo ? appliedPromo.freeHpp : 0;
+  const finalTotal = Math.max(0, subtotal - discountAmount);
+  const totalHpp = soldHpp + freeHpp;
+  const grossProfit = finalTotal - totalHpp;
+
+  return {
+    subtotal,
+    discountAmount,
+    finalTotal,
+    soldHpp,
+    freeHpp,
+    totalHpp,
+    grossProfit,
+    eligiblePromos,
+    appliedPromo,
+    freeItems,
+    freeValue
+  };
+}
+
+function getProductStockInfo(product) {
+  if (!AppState.inventory || AppState.inventory.length === 0) {
+    return { hasLinkedStock: false, stock: null, unit: 'cup', minStock: 0, itemName: '', levelBreakdown: [] };
+  }
+  const pNameLower = (product.name || '').toLowerCase().trim();
+  const matchedItems = AppState.inventory.filter(i =>
+    (product.stockItemId && i.id === product.stockItemId) ||
+    (i.name || '').toLowerCase().trim() === pNameLower ||
+    (i.name || '').toLowerCase().includes(pNameLower)
+  );
+
+  if (matchedItems.length === 0) {
+    return { hasLinkedStock: false, stock: null, unit: 'cup', minStock: 0, itemName: '', levelBreakdown: [] };
+  }
+
+  const totalRawStock = matchedItems.reduce((s, i) => s + (Number(i.stock) || 0), 0);
+  const totalMinStock = matchedItems.reduce((s, i) => s + (Number(i.minStock) || 0), 0);
+  const inCartQty = AppState.cart
+    .filter(c => c.productId === product.id)
+    .reduce((s, c) => s + (Number(c.qty) || 0), 0);
+  const available = Math.max(0, totalRawStock - inCartQty);
+
+  const levelBreakdown = matchedItems.map(inv => {
+    const lvVal = (inv.spicyLevel !== undefined && inv.spicyLevel !== null && inv.spicyLevel !== '') ? String(inv.spicyLevel) : 'ALL';
+    const cartForLv = AppState.cart
+      .filter(c => c.productId === product.id && (lvVal === 'ALL' || String(c.spicyLevel) === lvVal))
+      .reduce((s, c) => s + (Number(c.qty) || 0), 0);
+    return {
+      id: inv.id,
+      spicyLevel: lvVal,
+      stock: Math.max(0, (Number(inv.stock) || 0) - cartForLv),
+      unit: inv.unit || 'cup'
+    };
+  });
+
+  return {
+    hasLinkedStock: true,
+    stock: available,
+    rawStock: totalRawStock,
+    unit: matchedItems[0].unit || 'cup',
+    minStock: totalMinStock,
+    itemName: matchedItems[0].name,
+    levelBreakdown
+  };
+}
+
+function getSpicyLevelStocks() {
+  if (!AppState.inventory || AppState.inventory.length === 0) return [];
+  return AppState.inventory.filter(i => {
+    const n = (i.name || '').toLowerCase();
+    const cat = (i.category || '').toLowerCase();
+    const hasLv = i.spicyLevel !== undefined && i.spicyLevel !== null && i.spicyLevel !== '' && i.spicyLevel !== 'ALL';
+    return hasLv || cat.includes('bumbu') || n.includes('pedas') || n.includes('level') || n.includes('cabai') || n.includes('ekstrak');
+  });
+}
+
+// ============================================================================
+// 6. HALAMAN KASIR / POINT OF SALE (POS)
+// ============================================================================
+function renderPOSPage(container) {
+  const categories = ['SEMUA', ...new Set(AppState.products.map(p => p.category))];
+  const filteredProducts = AppState.products.filter(p => {
+    if (!p.active) return false;
+    const matchCat = AppState.selectedCategory === 'SEMUA' || p.category === AppState.selectedCategory;
+    const matchQ = !AppState.searchQuery || p.name.toLowerCase().includes(AppState.searchQuery.toLowerCase());
+    return matchCat && matchQ;
+  });
+
+  const calc = calculateCartFinancials();
+  const paymentMethods = ['Tunai', 'QRIS', 'Transfer', 'Lainnya'];
+  const changeAmount = AppState.paymentMethod === 'Tunai' ? Math.max(0, (Number(AppState.cashReceived) || 0) - calc.finalTotal) : 0;
+  const spicyStocks = getSpicyLevelStocks();
+
+  container.innerHTML = `
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+      <!-- KIRI: DAFTAR MENU PRODUK -->
+      <div class="lg:col-span-7 xl:col-span-8 space-y-3">
+        <div class="bg-white p-3.5 rounded-3xl border border-red-100 shadow-xs space-y-3">
+          <div class="relative">
+            <input type="text" value="${AppState.searchQuery}" oninput="AppState.searchQuery = this.value; renderPOSPage(document.getElementById('main-content'));" placeholder="Cari varian es teh pedas..." class="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-red-50/50 border border-red-100 focus:border-brand-red focus:outline-none text-xs font-semibold" />
+            <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-3"></i>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto pb-1">
+            ${categories.map(cat => `
+              <button onclick="AppState.selectedCategory = '${cat}'; renderPOSPage(document.getElementById('main-content'));" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition ${AppState.selectedCategory === cat ? 'bg-brand-red text-white shadow-xs' : 'bg-gray-100 text-gray-600 hover:bg-red-50'}">
+                ${cat}
+              </button>
+            `).join('')}
+          </div>
+          ${spicyStocks.length > 0 ? `
+            <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-red-50 text-[11px]">
+              <span class="font-extrabold text-brand-maroon flex items-center gap-1">
+                <span>🌶️ Stok Level Pedas:</span>
+              </span>
+              ${spicyStocks.map(sp => {
+                const lvTag = (sp.spicyLevel !== undefined && sp.spicyLevel !== null && sp.spicyLevel !== '' && sp.spicyLevel !== 'ALL') ? ` (Lv.${sp.spicyLevel})` : '';
+                return `
+                  <span class="px-2.5 py-0.5 rounded-full font-bold ${sp.stock <= sp.minStock ? 'bg-red-100 text-red-700' : 'bg-amber-50 text-amber-900 border border-amber-200'}">
+                    ${sp.name}${lvTag}: <strong>${sp.stock} ${sp.unit}</strong>
+                  </span>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+          ${filteredProducts.map(p => {
+            const st = getProductStockInfo(p);
+            const isOutOfStock = st.hasLinkedStock && st.stock <= 0;
+            const isLowStock = st.hasLinkedStock && st.stock > 0 && st.stock <= st.minStock;
+            const specificLevels = (st.levelBreakdown || []).filter(b => b.spicyLevel !== 'ALL');
+            const levelPillsHtml = specificLevels.length > 0
+              ? `<div class="flex flex-wrap gap-1 mt-1">${specificLevels.map(b => `<span class="px-1.5 py-0.2 rounded text-[9px] font-bold ${b.stock <= 0 ? 'bg-red-100 text-red-700' : 'bg-amber-50 text-amber-900 border border-amber-200'}">Lv.${b.spicyLevel}: ${b.stock}</span>`).join('')}</div>`
+              : '';
+            const stockBadgeHtml = !st.hasLinkedStock
+              ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-gray-100 text-gray-500">Stok: Belum diatur</span>`
+              : isOutOfStock
+                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-red-600 text-white">Stok: Habis (0)</span>`
+                : isLowStock
+                  ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-amber-100 text-amber-900">Stok: ${st.stock} ${st.unit}</span>`
+                  : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">Stok: ${st.stock} ${st.unit}</span>`;
+
+            return `
+              <button onclick="handleProductCardClick('${p.id}')" ${isOutOfStock ? 'disabled' : ''} class="touch-btn bg-white ${isOutOfStock ? 'opacity-60 cursor-not-allowed' : 'hover:bg-red-50/40'} rounded-3xl p-3.5 border border-red-100 shadow-xs text-left flex flex-col justify-between transition group">
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="w-11 h-11 rounded-2xl flex items-center justify-center text-2xl shadow-xs" style="background:${p.color}20;">${p.icon || '🧋'}</span>
+                    ${p.hasSpicyLevel ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-red-100 text-brand-red">Level 0-3</span>' : '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800">Original</span>'}
+                  </div>
+                  <h3 class="font-extrabold text-sm text-gray-900 group-hover:text-brand-red transition">${p.name}</h3>
+                  <p class="text-[11px] text-gray-400">${p.category}</p>
+                  <div class="mt-1.5">${stockBadgeHtml}${levelPillsHtml}</div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between">
+                  <span class="font-black text-sm text-brand-red">${formatRp(p.price)}</span>
+                  <span class="w-7 h-7 rounded-xl ${isOutOfStock ? 'bg-gray-300' : 'bg-brand-red'} text-white flex items-center justify-center font-black text-base">+</span>
+                </div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <!-- KANAN: KERANJANG & PEMBAYARAN -->
+      <div class="lg:col-span-5 xl:col-span-4">
+        <div class="bg-white rounded-3xl border-2 border-red-100 shadow-md p-4 space-y-3.5 sticky top-20">
+          <div class="flex items-center justify-between border-b border-gray-100 pb-2.5">
+            <h2 class="font-extrabold text-sm text-brand-maroon flex items-center gap-2">
+              <i data-lucide="shopping-cart" class="w-4 h-4 text-brand-red"></i>
+              <span>Keranjang Pesanan (${AppState.cart.reduce((s, i) => s + i.qty, 0)} Cup)</span>
+            </h2>
+            ${AppState.cart.length > 0 ? `<button onclick="clearCart()" class="text-[11px] font-bold text-red-600 hover:underline">Kosongkan</button>` : ''}
+          </div>
+
+          <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+            ${AppState.cart.length === 0 ? `
+              <div class="py-8 text-center text-gray-400 text-xs">
+                <p class="font-bold">Keranjang masih kosong</p>
+                <p class="text-[11px] mt-0.5">Ketuk menu di sebelah kiri untuk menambah cup</p>
+              </div>
+            ` : AppState.cart.map((item, idx) => `
+              <div class="p-2.5 rounded-2xl bg-red-50/40 border border-red-100 flex items-center justify-between gap-2 text-xs">
+                <div class="min-w-0 flex-1">
+                  <p class="font-extrabold text-gray-900 truncate">${item.name}</p>
+                  <p class="text-[11px] text-gray-500">
+                    ${item.spicyLevel !== null ? `<span class="font-bold text-brand-red">Pedas Lv.${item.spicyLevel}</span> • ` : 'Original • '}
+                    ${formatRp(item.unitPrice)}
+                  </p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button onclick="updateCartQty(${idx}, -1)" class="w-7 h-7 rounded-xl bg-white border border-gray-200 font-black text-gray-700">-</button>
+                  <span class="w-6 text-center font-extrabold">${item.qty}</span>
+                  <button onclick="updateCartQty(${idx}, 1)" class="w-7 h-7 rounded-xl bg-brand-red text-white font-black">+</button>
+                </div>
+              </div>
+            `).join('')}
+
+            ${(calc.freeItems || []).map(fi => `
+              <div class="p-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs">
+                <div>
+                  <span class="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-extrabold">GRATIS PROMO</span>
+                  <p class="font-extrabold text-emerald-900 mt-1">${fi.name} (${fi.qty} Cup)</p>
+                </div>
+                <span class="font-black text-emerald-700">Rp0</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Pilihan Promo -->
+          <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-extrabold text-amber-900">Promo Aktif</span>
+              ${calc.eligiblePromos.length > 0 ? `<span class="px-2 py-0.5 rounded-full bg-brand-red text-white text-[10px] font-bold">${calc.eligiblePromos.length} Memenuhi Syarat</span>` : ''}
+            </div>
+            <select onchange="AppState.selectedPromoId = this.value; renderPOSPage(document.getElementById('main-content'));" class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white font-bold text-xs">
+              <option value="AUTO" ${AppState.selectedPromoId === 'AUTO' ? 'selected' : ''}>Otomatis Pilih Promo Terbaik</option>
+              ${calc.eligiblePromos.map(ep => `<option value="${ep.promoId}" ${AppState.selectedPromoId === ep.promoId ? 'selected' : ''}>${ep.code} — ${ep.name}</option>`).join('')}
+              <option value="NONE" ${AppState.selectedPromoId === 'NONE' ? 'selected' : ''}>Tanpa Promo</option>
+            </select>
+          </div>
+
+          <!-- Ringkasan Harga -->
+          <div class="space-y-1.5 text-xs border-t border-gray-100 pt-2.5">
+            <div class="flex justify-between text-gray-600">
+              <span>Subtotal</span>
+              <span class="font-bold">${formatRp(calc.subtotal)}</span>
+            </div>
+            <div class="flex justify-between text-emerald-700">
+              <span>Diskon Promo</span>
+              <span class="font-bold">-${formatRp(calc.discountAmount)}</span>
+            </div>
+            <div class="flex justify-between text-base font-black text-brand-maroon pt-1 border-t border-dashed border-gray-200">
+              <span>TOTAL BAYAR</span>
+              <span class="text-brand-red">${formatRp(calc.finalTotal)}</span>
+            </div>
+          </div>
+
+          <!-- Metode Pembayaran -->
+          <div class="space-y-2 text-xs">
+            <label class="block font-bold text-gray-700">Metode Pembayaran</label>
+            <div class="grid grid-cols-4 gap-1.5">
+              ${paymentMethods.map(m => `
+                <button onclick="AppState.paymentMethod = '${m}'; renderPOSPage(document.getElementById('main-content'));" class="py-2 rounded-xl font-extrabold text-[11px] border transition ${AppState.paymentMethod === m ? 'bg-brand-maroon text-white border-brand-maroon' : 'bg-gray-50 text-gray-700 border-gray-200'}">
+                  ${m}
+                </button>
+              `).join('')}
+            </div>
+
+            ${AppState.paymentMethod === 'Tunai' ? `
+              <div class="pt-1 space-y-1.5">
+                <label class="block font-bold text-gray-700">Uang Diterima (Tunai)</label>
+                <input type="number" value="${AppState.cashReceived || ''}" oninput="AppState.cashReceived = Number(this.value) || 0; document.getElementById('pos-change-display').textContent = formatRp(Math.max(0, AppState.cashReceived - ${calc.finalTotal}));" placeholder="Masukkan nominal tunai..." class="w-full px-3.5 py-2.5 rounded-2xl border-2 border-gray-200 focus:border-brand-red focus:outline-none font-black text-sm" />
+                <div class="flex gap-1.5">
+                  ${[calc.finalTotal, 10000, 20000, 50000].filter((v, i, a) => v > 0 && a.indexOf(v) === i).slice(0, 4).map(nom => `
+                    <button onclick="AppState.cashReceived = ${nom}; renderPOSPage(document.getElementById('main-content'));" class="flex-1 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-brand-maroon font-extrabold text-[10px]">
+                      ${formatRp(nom)}
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="flex justify-between items-center p-2.5 rounded-2xl bg-gray-50 font-extrabold">
+                  <span>Kembalian:</span>
+                  <span id="pos-change-display" class="text-sm text-emerald-700">${formatRp(changeAmount)}</span>
+                </div>
+              </div>
+            ` : `
+              <div class="p-2.5 rounded-2xl bg-emerald-50 text-emerald-800 font-bold text-[11px]">
+                Pembayaran Non-Tunai (${AppState.paymentMethod}) — Kembalian otomatis Rp0.
+              </div>
+            `}
+          </div>
+
+          <button onclick="processCheckout()" class="w-full touch-btn py-3.5 rounded-2xl bg-gradient-to-r from-brand-maroon to-brand-red hover:opacity-95 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            <span>Proses Bayar & Cetak Struk</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function handleProductCardClick(productId) {
+  const prod = AppState.products.find(p => p.id === productId);
+  if (!prod) return;
+
+  const st = getProductStockInfo(prod);
+  if (st.hasLinkedStock && st.stock <= 0) {
+    return showToast(`Stok ${prod.name} habis! Silakan tambah stok terlebih dahulu.`, 'error');
+  }
+
+  if (!prod.hasSpicyLevel) {
+    addToCart(prod.id, null, 1);
+    return;
+  }
+
+  const spicyStocks = getSpicyLevelStocks();
+  const findLevelStock = (lv) => {
+    const variantLv = (st.levelBreakdown || []).find(b => b.spicyLevel === String(lv));
+    if (variantLv) return { text: `${variantLv.stock} ${variantLv.unit}`, out: variantLv.stock <= 0 };
+    const matchByCol = spicyStocks.find(s => String(s.spicyLevel) === String(lv));
+    if (matchByCol) return { text: `${matchByCol.stock} ${matchByCol.unit}`, out: matchByCol.stock <= 0 };
+    if (lv === 0) return null;
+    const matchExact = spicyStocks.find(s => (s.name || '').toLowerCase().includes(`level ${lv}`) || (s.name || '').toLowerCase().includes(`lv.${lv}`) || (s.name || '').toLowerCase().includes(`lv ${lv}`));
+    if (matchExact) return { text: `${matchExact.stock} ${matchExact.unit}`, out: matchExact.stock <= 0 };
+    if (spicyStocks.length === 1) return { text: `${spicyStocks[0].stock} ${spicyStocks[0].unit}`, out: spicyStocks[0].stock <= 0 };
+    return null;
+  };
+
+  openModal(`
+    <div class="p-5 space-y-4 text-xs">
+      <div class="flex items-center gap-3 pr-8">
+        <span class="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl" style="background:${prod.color}20;">${prod.icon || '🧋'}</span>
+        <div>
+          <h3 class="font-extrabold text-base text-brand-maroon">${prod.name}</h3>
+          <div class="flex items-center gap-2 mt-0.5">
+            <p class="font-bold text-brand-red">${formatRp(prod.price)} / cup</p>
+            ${st.hasLinkedStock ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800">Total Stok: ${st.stock} ${st.unit}</span>` : ''}
+          </div>
+        </div>
+      </div>
+      <div>
+        <label class="block font-extrabold text-gray-700 mb-2">Wajib Pilih Level Pedas (0 – 3):</label>
+        <div class="grid grid-cols-2 gap-2">
+          ${[
+            { lv: 0, label: 'Level 0', desc: 'Original Segar (Tanpa Pedas)' },
+            { lv: 1, label: 'Level 1', desc: 'Pedas Manis Hangat' },
+            { lv: 2, label: 'Level 2', desc: 'Pedas Nendang Favorit' },
+            { lv: 3, label: 'Level 3', desc: 'Pedas Ekstrem Membara' }
+          ].map(item => {
+            const lvInfo = findLevelStock(item.lv);
+            const isLvOut = lvInfo && lvInfo.out;
+            return `
+              <button onclick="addToCart('${prod.id}', ${item.lv}, 1); closeModal();" ${isLvOut ? 'disabled' : ''} class="touch-btn p-3 rounded-2xl border-2 ${isLvOut ? 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed' : 'border-red-100 hover:border-brand-red hover:bg-red-50'} text-left transition">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="font-black text-sm text-brand-maroon">${item.label}</span>
+                  ${lvInfo ? `<span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold ${isLvOut ? 'bg-red-600 text-white' : 'bg-amber-100 text-amber-900'}">Stok: ${lvInfo.text}</span>` : ''}
+                </div>
+                <div class="text-[10px] text-gray-500 mt-0.5">${item.desc}</div>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </div>
+  `);
+}
+
+function addToCart(productId, spicyLevel, qty = 1) {
+  const prod = AppState.products.find(p => p.id === productId);
+  if (!prod) return;
+
+  const st = getProductStockInfo(prod);
+  if (st.hasLinkedStock && st.stock < qty) {
+    return showToast(`Stok ${prod.name} tidak mencukupi (tersisa ${st.stock} ${st.unit})!`, 'warning');
+  }
+
+  const existing = AppState.cart.find(c => c.productId === productId && c.spicyLevel === spicyLevel);
+  if (existing) {
+    existing.qty += qty;
+  } else {
+    AppState.cart.push({
+      productId: prod.id,
+      name: prod.name,
+      category: prod.category,
+      unitPrice: prod.price,
+      unitHpp: prod.hpp,
+      spicyLevel,
+      qty
+    });
+  }
+  renderPOSPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+}
+
+function updateCartQty(index, delta) {
+  const item = AppState.cart[index];
+  if (!item) return;
+  if (delta > 0) {
+    const prod = AppState.products.find(p => p.id === item.productId);
+    if (prod) {
+      const st = getProductStockInfo(prod);
+      if (st.hasLinkedStock && st.stock < delta) {
+        return showToast(`Stok ${prod.name} sudah maksimal (${st.rawStock} ${st.unit})!`, 'warning');
+      }
+    }
+  }
+  item.qty += delta;
+  if (item.qty <= 0) {
+    AppState.cart.splice(index, 1);
+  }
+  renderPOSPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+}
+
+function clearCart() {
+  AppState.cart = [];
+  AppState.cashReceived = 0;
+  AppState.selectedPromoId = 'AUTO';
+  renderPOSPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+}
+
+async function deductInventoryForItem(productId, qty, txNumber, labelPrefix = 'Penjualan', spicyLevel = null) {
+  const prod = AppState.products.find(p => p.id === productId);
+  if (!prod || AppState.inventory.length === 0) return;
+
+  const pNameLower = (prod.name || '').toLowerCase().trim();
+  const matched = AppState.inventory.filter(i =>
+    (prod.stockItemId && i.id === prod.stockItemId) ||
+    (i.name || '').toLowerCase().trim() === pNameLower ||
+    (i.name || '').toLowerCase().includes(pNameLower)
+  );
+  if (matched.length === 0) return;
+
+  let inv = null;
+  if (spicyLevel !== null && spicyLevel !== undefined) {
+    inv = matched.find(i => String(i.spicyLevel) === String(spicyLevel));
+  }
+  if (!inv) {
+    inv = matched.find(i => !i.spicyLevel || i.spicyLevel === 'ALL') || matched[0];
+  }
+  if (!inv) return;
+
+  const usedQty = qty * (Number(prod.stockUsage) || 1);
+  inv.stockOut = (Number(inv.stockOut) || 0) + usedQty;
+  inv.stock = Math.max(0, (Number(inv.stock) || 0) - usedQty);
+  await dbPut('inventory', inv);
+
+  const lvLabel = (inv.spicyLevel !== undefined && inv.spicyLevel !== null && inv.spicyLevel !== '' && inv.spicyLevel !== 'ALL')
+    ? ` [Lv.${inv.spicyLevel}]`
+    : (spicyLevel !== null ? ` [Lv.${spicyLevel}]` : '');
+
+  const mut = {
+    id: generateId('MUT'),
+    createdAt: new Date().toISOString(),
+    itemId: inv.id,
+    itemName: `${inv.name}${lvLabel}`,
+    spicyLevel: inv.spicyLevel || (spicyLevel !== null ? String(spicyLevel) : 'ALL'),
+    type: 'PENJUALAN_POS',
+    qtyIn: 0,
+    qtyOut: usedQty,
+    remainingStock: inv.stock,
+    note: `${labelPrefix} ${txNumber} (${prod.name}${spicyLevel !== null ? ` Lv.${spicyLevel}` : ''} x${qty})`,
+    userName: AppState.currentUser ? AppState.currentUser.name : 'Kasir',
+    synced: false
+  };
+  AppState.stockMutations.unshift(mut);
+  await dbPut('stockMutations', mut);
+}
+
+async function processCheckout() {
+  if (AppState.cart.length === 0) {
+    return showToast('Keranjang masih kosong!', 'warning');
+  }
+
+  const calc = calculateCartFinancials();
+  const isCash = AppState.paymentMethod === 'Tunai';
+  const cashRec = isCash ? (Number(AppState.cashReceived) || 0) : calc.finalTotal;
+
+  if (isCash && cashRec < calc.finalTotal) {
+    return showToast('Uang tunai yang diterima kurang dari total pembayaran!', 'error');
+  }
+
+  const changeAmount = isCash ? Math.max(0, cashRec - calc.finalTotal) : 0;
+  const txNumber = generateTxNumber();
+  const nowIso = new Date().toISOString();
+
+  const tx = {
+    id: generateId('TRX'),
+    txNumber,
+    createdAt: nowIso,
+    cashierName: AppState.currentUser ? AppState.currentUser.name : 'Kasir',
+    cashierEmail: AppState.currentUser ? AppState.currentUser.email : '-',
+    items: JSON.parse(JSON.stringify(AppState.cart)),
+    freeItems: JSON.parse(JSON.stringify(calc.freeItems)),
+    subtotal: calc.subtotal,
+    discountAmount: calc.discountAmount,
+    freeValue: calc.freeValue,
+    finalTotal: calc.finalTotal,
+    soldHpp: calc.soldHpp,
+    freeHpp: calc.freeHpp,
+    totalHpp: calc.totalHpp,
+    grossProfit: calc.grossProfit,
+    promoId: calc.appliedPromo ? calc.appliedPromo.promoId : 'NONE',
+    promoCode: calc.appliedPromo ? calc.appliedPromo.code : '-',
+    paymentMethod: AppState.paymentMethod,
+    cashReceived: cashRec,
+    changeAmount,
+    status: 'COMPLETED',
+    cancelReason: '',
+    synced: false
+  };
+
+  AppState.transactions.unshift(tx);
+  await dbPut('transactions', tx);
+
+  for (const item of tx.items) {
+    await deductInventoryForItem(item.productId, item.qty, tx.txNumber, 'Penjualan', item.spicyLevel);
+  }
+  for (const fi of tx.freeItems) {
+    await deductInventoryForItem(fi.productId, fi.qty, tx.txNumber, 'Gratis Promo', null);
+  }
+
+  const cashEntry = {
+    id: generateId('KAS'),
+    date: nowIso,
+    type: 'IN',
+    category: `Penjualan ${tx.paymentMethod}`,
+    description: `Transaksi POS ${tx.txNumber}`,
+    amount: tx.finalTotal,
+    paymentMethod: tx.paymentMethod,
+    userName: tx.cashierName,
+    synced: false
+  };
+  AppState.cashEntries.unshift(cashEntry);
+  await dbPut('cashEntries', cashEntry);
+
+  await logActivity('TRANSAKSI_POS', `Transaksi ${tx.txNumber} sebesar ${formatRp(tx.finalTotal)} (${tx.paymentMethod})`);
+  triggerRealtimeAutoPush(`Transaksi baru ${tx.txNumber}`, true);
+
+  AppState.cart = [];
+  AppState.cashReceived = 0;
+  AppState.selectedPromoId = 'AUTO';
+
+  renderPOSPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+  showReceiptModal(tx.id);
+  showToast(`Transaksi ${tx.txNumber} berhasil disimpan!`, 'success');
+}
+
+// ============================================================================
+// 7. HALAMAN RIWAYAT TRANSAKSI, PEMBATALAN & EDIT ADMIN
+// ============================================================================
+function renderTransactionsPage(container) {
+  const role = AppState.currentUser.role;
+  const isAdmin = role === 'ADMIN';
+  const list = role === 'KASIR'
+    ? AppState.transactions.filter(t => t.cashierEmail === AppState.currentUser.email)
+    : AppState.transactions;
+
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-extrabold text-base text-brand-maroon">Daftar Transaksi Penjualan (${list.length})</h2>
+          <p class="text-xs text-gray-500">Cetak ulang struk thermal 57/58mm, pembatalan audit, dan koreksi data</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+              <th class="py-3 px-2">No. Transaksi</th>
+              <th class="py-3 px-2">Waktu</th>
+              <th class="py-3 px-2">Kasir</th>
+              <th class="py-3 px-2">Item & Level</th>
+              <th class="py-3 px-2">Promo</th>
+              <th class="py-3 px-2">Total</th>
+              <th class="py-3 px-2">Metode</th>
+              <th class="py-3 px-2">Status</th>
+              <th class="py-3 px-2 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            ${list.length === 0 ? `
+              <tr>
+                <td colspan="9" class="py-8 text-center text-gray-400">Belum ada transaksi tercatat.</td>
+              </tr>
+            ` : list.map(tx => {
+              const itemsDesc = (tx.items || []).map(i => `${i.name}${i.spicyLevel !== null ? ` (Lv.${i.spicyLevel})` : ''} x${i.qty}`).join(', ');
+              const freeDesc = (tx.freeItems || []).map(f => `[GRATIS] ${f.name} x${f.qty}`).join(', ');
+              return `
+                <tr class="hover:bg-red-50/40">
+                  <td class="py-3 px-2 font-mono font-bold text-brand-maroon">${tx.txNumber}</td>
+                  <td class="py-3 px-2 text-gray-500 whitespace-nowrap">${formatDateTime(tx.createdAt)}</td>
+                  <td class="py-3 px-2 font-semibold">${tx.cashierName}</td>
+                  <td class="py-3 px-2 max-w-xs">
+                    <div class="font-semibold text-gray-800">${itemsDesc}</div>
+                    ${freeDesc ? `<div class="text-[10px] font-bold text-emerald-700">${freeDesc}</div>` : ''}
+                    ${tx.cancelReason ? `<div class="text-[10px] text-red-600">Alasan Batal: ${tx.cancelReason}</div>` : ''}
+                  </td>
+                  <td class="py-3 px-2 font-bold text-amber-800">${tx.promoCode || '-'}</td>
+                  <td class="py-3 px-2 font-black text-brand-red">${formatRp(tx.finalTotal)}</td>
+                  <td class="py-3 px-2">${tx.paymentMethod}</td>
+                  <td class="py-3 px-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${tx.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
+                      ${tx.status === 'COMPLETED' ? 'SELESAI' : 'DIBATALKAN'}
+                    </span>
+                  </td>
+                  <td class="py-3 px-2 text-right whitespace-nowrap space-x-1">
+                    <button onclick="showReceiptModal('${tx.id}')" class="px-2.5 py-1 rounded-xl bg-gray-100 hover:bg-gray-200 font-bold text-[11px]">Struk</button>
+                    ${isAdmin ? `<button onclick="openEditTransactionModal('${tx.id}')" class="px-2.5 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">Edit</button>` : ''}
+                    ${(isAdmin || role === 'KEUANGAN') && tx.status === 'COMPLETED' ? `<button onclick="openCancelTransactionModal('${tx.id}')" class="px-2.5 py-1 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-[11px]">Batal</button>` : ''}
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openCancelTransactionModal(txId) {
+  const tx = AppState.transactions.find(t => t.id === txId);
+  if (!tx) return;
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Batalkan Transaksi ${tx.txNumber}</h3>
+      <p class="text-gray-600">Pembatalan akan dicatat pada log audit dan mengurangi total pendapatan laporan.</p>
+      <div>
+        <label class="block font-bold mb-1">Alasan Pembatalan (Wajib)</label>
+        <input id="cancel-tx-reason" type="text" placeholder="Contoh: Salah input varian / pesanan dibatalkan pelanggan" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <button onclick="confirmCancelTransaction('${tx.id}')" class="w-full touch-btn py-3 rounded-2xl bg-red-600 text-white font-extrabold">Konfirmasi Batalkan Transaksi</button>
+    </div>
+  `);
+}
+
+async function confirmCancelTransaction(txId) {
+  const reason = (document.getElementById('cancel-tx-reason')?.value || '').trim();
+  if (!reason) return showToast('Alasan pembatalan wajib diisi!', 'error');
+  const tx = AppState.transactions.find(t => t.id === txId);
+  if (!tx) return;
+
+  tx.status = 'CANCELLED';
+  tx.cancelReason = reason;
+  tx.synced = false;
+  await dbPut('transactions', tx);
+  await logActivity('BATAL_TRANSAKSI', `Membatalkan transaksi ${tx.txNumber} (${reason})`);
+  triggerRealtimeAutoPush(`Pembatalan ${tx.txNumber}`, true);
+  closeModal();
+  renderTransactionsPage(document.getElementById('main-content'));
+  showToast(`Transaksi ${tx.txNumber} berhasil dibatalkan.`, 'warning');
+}
+
+function openEditTransactionModal(txId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const tx = AppState.transactions.find(t => t.id === txId);
+  if (!tx) return;
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Edit Transaksi ${tx.txNumber} (Admin)</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Nama Kasir</label>
+          <input id="etx-cashier" type="text" value="${tx.cashierName}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Metode Pembayaran</label>
+          <select id="etx-method" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            ${['Tunai', 'QRIS', 'Transfer', 'Lainnya'].map(m => `<option value="${m}" ${tx.paymentMethod === m ? 'selected' : ''}>${m}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Subtotal (Rp)</label>
+          <input id="etx-sub" type="number" value="${tx.subtotal}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Diskon (Rp)</label>
+          <input id="etx-disc" type="number" value="${tx.discountAmount}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Total Bayar (Rp)</label>
+          <input id="etx-total" type="number" value="${tx.finalTotal}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Total HPP (Rp)</label>
+          <input id="etx-hpp" type="number" value="${tx.totalHpp}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Status Transaksi</label>
+          <select id="etx-status" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="COMPLETED" ${tx.status === 'COMPLETED' ? 'selected' : ''}>COMPLETED (Selesai)</option>
+            <option value="CANCELLED" ${tx.status === 'CANCELLED' ? 'selected' : ''}>CANCELLED (Dibatalkan)</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex gap-2 justify-end pt-1">
+        <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-gray-100 font-bold">Batal</button>
+        <button type="button" onclick="saveEditTransaction('${tx.id}')" class="px-5 py-2.5 rounded-xl bg-brand-red text-white font-extrabold">Simpan Perubahan</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveEditTransaction(txId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const tx = AppState.transactions.find(t => t.id === txId);
+  if (!tx) return;
+
+  tx.cashierName = document.getElementById('etx-cashier').value.trim() || tx.cashierName;
+  tx.paymentMethod = document.getElementById('etx-method').value;
+  tx.subtotal = Number(document.getElementById('etx-sub').value) || 0;
+  tx.discountAmount = Number(document.getElementById('etx-disc').value) || 0;
+  tx.finalTotal = Number(document.getElementById('etx-total').value) || 0;
+  tx.totalHpp = Number(document.getElementById('etx-hpp').value) || 0;
+  tx.grossProfit = tx.finalTotal - tx.totalHpp;
+  tx.status = document.getElementById('etx-status').value;
+  tx.synced = false;
+
+  await dbPut('transactions', tx);
+  await logActivity('EDIT_TRANSAKSI', `Admin mengedit transaksi ${tx.txNumber}`);
+  triggerRealtimeAutoPush(`Edit transaksi ${tx.txNumber}`, true);
+  closeModal();
+  renderTransactionsPage(document.getElementById('main-content'));
+  showToast('Data transaksi berhasil diperbarui!', 'success');
+}
+
+// ============================================================================
+// 8. HALAMAN MANAJEMEN PRODUK & HPP + PROMO
+// ============================================================================
+function renderProductsPage(container) {
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-extrabold text-base text-brand-maroon">Daftar Menu Produk, Harga Jual & HPP</h2>
+          <p class="text-xs text-gray-500">Perhitungan otomatis laba per cup, margin (%), dan markup (%)</p>
+        </div>
+        <button onclick="openProductFormModal()" class="touch-btn px-4 py-2.5 rounded-2xl bg-brand-red text-white text-xs font-extrabold">+ Tambah Produk</button>
+      </div>
+
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+              <th class="py-3 px-2">Menu Produk</th>
+              <th class="py-3 px-2">Kategori</th>
+              <th class="py-3 px-2">Level Pedas</th>
+              <th class="py-3 px-2">Harga Jual</th>
+              <th class="py-3 px-2">HPP</th>
+              <th class="py-3 px-2">Laba / Cup</th>
+              <th class="py-3 px-2">Margin</th>
+              <th class="py-3 px-2">Markup</th>
+              <th class="py-3 px-2">Status</th>
+              <th class="py-3 px-2 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            ${AppState.products.map(p => {
+              const profit = p.price - p.hpp;
+              const margin = p.price > 0 ? ((profit / p.price) * 100).toFixed(1) : '0.0';
+              const markup = p.hpp > 0 ? ((profit / p.hpp) * 100).toFixed(1) : '0.0';
+              return `
+                <tr class="hover:bg-red-50/40">
+                  <td class="py-3 px-2 font-extrabold text-gray-900 flex items-center gap-2">
+                    <span class="text-lg">${p.icon || '🧋'}</span>
+                    <span>${p.name}</span>
+                  </td>
+                  <td class="py-3 px-2">${p.category}</td>
+                  <td class="py-3 px-2">${p.hasSpicyLevel ? 'Level 0–3' : 'Tidak Ada'}</td>
+                  <td class="py-3 px-2 font-extrabold text-brand-red">${formatRp(p.price)}</td>
+                  <td class="py-3 px-2 font-semibold">${formatRp(p.hpp)}</td>
+                  <td class="py-3 px-2 font-extrabold text-emerald-700">${formatRp(profit)}</td>
+                  <td class="py-3 px-2">${margin}%</td>
+                  <td class="py-3 px-2">${markup}%</td>
+                  <td class="py-3 px-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${p.active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}">
+                      ${p.active ? 'AKTIF' : 'NONAKTIF'}
+                    </span>
+                  </td>
+                  <td class="py-3 px-2 text-right">
+                    <button onclick="openProductFormModal('${p.id}')" class="px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">Edit</button>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openProductFormModal(prodId = null) {
+  const p = prodId ? AppState.products.find(x => x.id === prodId) : null;
+  const invOptions = AppState.inventory.map(inv => {
+    const lvText = (inv.spicyLevel && inv.spicyLevel !== 'ALL') ? ` [Lv.${inv.spicyLevel}]` : '';
+    return `<option value="${inv.id}" ${p && p.stockItemId === inv.id ? 'selected' : ''}>${inv.code} - ${inv.name}${lvText} (${inv.stock} ${inv.unit})</option>`;
+  }).join('');
+
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">${p ? `Edit Produk: ${p.name}` : 'Tambah Produk Menu Baru'}</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Nama Produk</label>
+          <input id="pf-name" type="text" value="${p ? p.name : ''}" placeholder="Contoh: Lychee Milk Tea" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Kategori</label>
+          <select id="pf-cat" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            ${['Original', 'Rasa Buah', 'Mix Susu', 'Spesial'].map(c => `<option value="${c}" ${p && p.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Ikon Emoji</label>
+          <input id="pf-icon" type="text" value="${p ? (p.icon || '🧋') : '🧋'}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Harga Jual (Rp)</label>
+          <input id="pf-price" type="number" value="${p ? p.price : 8000}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">HPP / Cup (Rp)</label>
+          <input id="pf-hpp" type="number" value="${p ? p.hpp : 3950}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Pilihan Level Pedas</label>
+          <select id="pf-spicy" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="true" ${!p || p.hasSpicyLevel ? 'selected' : ''}>Wajib Level 0–3</option>
+            <option value="false" ${p && !p.hasSpicyLevel ? 'selected' : ''}>Tanpa Level Pedas</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Status Produk</label>
+          <select id="pf-active" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="true" ${!p || p.active ? 'selected' : ''}>Aktif Dijual</option>
+            <option value="false" ${p && !p.active ? 'selected' : ''}>Nonaktif</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Tautkan Item Stok Persediaan (Opsional)</label>
+          <select id="pf-stock-item" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="">-- Otomatis Cocokkan Nama Varian --</option>
+            ${invOptions}
+          </select>
+        </div>
+      </div>
+      <button onclick="saveProductForm('${p ? p.id : ''}')" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Produk</button>
+    </div>
+  `);
+}
+
+async function saveProductForm(prodId) {
+  const name = document.getElementById('pf-name').value.trim();
+  const category = document.getElementById('pf-cat').value;
+  const icon = document.getElementById('pf-icon').value.trim() || '🧋';
+  const price = Number(document.getElementById('pf-price').value) || 0;
+  const hpp = Number(document.getElementById('pf-hpp').value) || 0;
+  const hasSpicyLevel = document.getElementById('pf-spicy').value === 'true';
+  const active = document.getElementById('pf-active').value === 'true';
+  const stockItemId = document.getElementById('pf-stock-item').value;
+
+  if (!name) return showToast('Nama produk wajib diisi!', 'error');
+
+  if (prodId) {
+    const p = AppState.products.find(x => x.id === prodId);
+    if (p) {
+      Object.assign(p, { name, category, icon, price, hpp, hasSpicyLevel, active, stockItemId });
+      await dbPut('products', p);
+    }
+  } else {
+    const newProd = {
+      id: generateId('PRD'),
+      name,
+      category,
+      icon,
+      price,
+      hpp,
+      hasSpicyLevel,
+      active,
+      color: '#D32F2F',
+      stockItemId,
+      stockUsage: 1
+    };
+    AppState.products.push(newProd);
+    await dbPut('products', newProd);
+  }
+
+  await logActivity('SIMPAN_PRODUK', `Menyimpan produk ${name} (Harga: ${formatRp(price)}, HPP: ${formatRp(hpp)})`);
+  triggerRealtimeAutoPush(`Pembaruan produk ${name}`, true);
+  closeModal();
+  renderProductsPage(document.getElementById('main-content'));
+  showToast('Data produk berhasil disimpan!', 'success');
+}
+
+function renderPromosPage(container) {
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs">
+        <h2 class="font-extrabold text-base text-brand-maroon">Pengaturan Promo Otomatis (Promo A, B & C)</h2>
+        <p class="text-xs text-gray-500">Aktifkan, nonaktifkan, atau ubah parameter promo yang berjalan otomatis di kasir</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        ${AppState.promos.map(pr => `
+          <div class="bg-white rounded-3xl p-5 border-2 ${pr.active ? 'border-emerald-200' : 'border-gray-200'} shadow-xs flex flex-col justify-between space-y-4 text-xs">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="px-2.5 py-1 rounded-xl bg-brand-red text-white font-black">${pr.code}</span>
+                <span class="px-2.5 py-0.5 rounded-full font-extrabold text-[10px] ${pr.active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'}">
+                  ${pr.active ? 'AKTIF' : 'NONAKTIF'}
+                </span>
+              </div>
+              <h3 class="font-extrabold text-sm text-brand-maroon">${pr.name}</h3>
+              <p class="text-gray-600 leading-relaxed">${pr.description}</p>
+              <div class="pt-2 border-t border-gray-100 space-y-1 text-[11px] text-gray-500">
+                <div>Syarat Harga Min: <strong>${formatRp(pr.minPrice)}</strong></div>
+                <div>Periode: <strong>${pr.startDate} s/d ${pr.endDate}</strong></div>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="togglePromoActive('${pr.id}')" class="flex-1 py-2.5 rounded-xl font-extrabold ${pr.active ? 'bg-gray-100 text-gray-700' : 'bg-emerald-600 text-white'}">
+                ${pr.active ? 'Nonaktifkan' : 'Aktifkan'}
+              </button>
+              <button onclick="openEditPromoModal('${pr.id}')" class="px-3.5 py-2.5 rounded-xl bg-amber-100 text-amber-900 font-extrabold">Edit</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+async function togglePromoActive(promoId) {
+  const pr = AppState.promos.find(x => x.id === promoId);
+  if (!pr) return;
+  pr.active = !pr.active;
+  await dbPut('promos', pr);
+  await logActivity('TOGGLE_PROMO', `${pr.code} diubah menjadi ${pr.active ? 'AKTIF' : 'NONAKTIF'}`);
+  triggerRealtimeAutoPush(`Status promo ${pr.code}`, true);
+  renderPromosPage(document.getElementById('main-content'));
+  showToast(`Status ${pr.code} diperbarui!`, 'success');
+}
+
+function openEditPromoModal(promoId) {
+  const pr = AppState.promos.find(x => x.id === promoId);
+  if (!pr) return;
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Edit Ketentuan ${pr.code}</h3>
+      <div>
+        <label class="block font-bold mb-1">Nama Promo</label>
+        <input id="ep-name" type="text" value="${pr.name}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Deskripsi</label>
+        <textarea id="ep-desc" rows="2" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">${pr.description}</textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Min. Harga Satuan (Rp)</label>
+          <input id="ep-minprice" type="number" value="${pr.minPrice}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        ${pr.id === 'PROMO_B' ? `
+          <div>
+            <label class="block font-bold mb-1">Harga Paket 2 Cup (Rp)</label>
+            <input id="ep-bundle" type="number" value="${pr.bundlePrice}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+          </div>
+        ` : `
+          <div>
+            <label class="block font-bold mb-1">Jumlah Cup Gratis</label>
+            <input id="ep-freeqty" type="number" value="${pr.freeQtyPerUnit}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+          </div>
+        `}
+        <div>
+          <label class="block font-bold mb-1">Tanggal Mulai</label>
+          <input id="ep-start" type="date" value="${pr.startDate}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Tanggal Berakhir</label>
+          <input id="ep-end" type="date" value="${pr.endDate}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <button onclick="saveEditPromo('${pr.id}')" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Ketentuan Promo</button>
+    </div>
+  `);
+}
+
+async function saveEditPromo(promoId) {
+  const pr = AppState.promos.find(x => x.id === promoId);
+  if (!pr) return;
+  pr.name = document.getElementById('ep-name').value.trim() || pr.name;
+  pr.description = document.getElementById('ep-desc').value.trim() || pr.description;
+  pr.minPrice = Number(document.getElementById('ep-minprice').value) || 8000;
+  if (pr.id === 'PROMO_B') {
+    pr.bundlePrice = Number(document.getElementById('ep-bundle').value) || 15000;
+  } else {
+    pr.freeQtyPerUnit = Number(document.getElementById('ep-freeqty').value) || 1;
+  }
+  pr.startDate = document.getElementById('ep-start').value || pr.startDate;
+  pr.endDate = document.getElementById('ep-end').value || pr.endDate;
+
+  await dbPut('promos', pr);
+  await logActivity('EDIT_PROMO', `Mengubah ketentuan ${pr.code}`);
+  triggerRealtimeAutoPush(`Edit promo ${pr.code}`, true);
+  closeModal();
+  renderPromosPage(document.getElementById('main-content'));
+  showToast('Ketentuan promo diperbarui!', 'success');
+}
+
+function buildReceiptHtml(tx) {
+  const p = AppState.profile;
+  const shopName = (p.shopName && p.shopName.trim()) ? p.shopName : 'TEH PEDAS INDONESIA';
+  return `
+    <div class="thermal-preview">
+      <div class="text-center border-b border-dashed border-black pb-1.5 mb-1.5">
+        <div class="font-bold text-xs uppercase">${shopName}</div>
+        ${p.address ? `<div class="text-[10px]">${p.address}</div>` : ''}
+        ${p.phone ? `<div class="text-[10px]">WA: ${p.phone}</div>` : ''}
+      </div>
+      <div class="text-[10px] border-b border-dashed border-black pb-1.5 mb-1.5 space-y-0.5">
+        <div>No : ${tx.txNumber}</div>
+        <div>Tgl: ${formatDateTime(tx.createdAt)}</div>
+        <div>Ksr: ${tx.cashierName}</div>
+        <div>Byr: ${tx.paymentMethod}</div>
+      </div>
+      <div class="border-b border-dashed border-black pb-1.5 mb-1.5 space-y-1">
+        ${(tx.items || []).map(it => `
+          <div>
+            <div class="font-bold">${it.name}${it.spicyLevel !== null ? ` (Lv.${it.spicyLevel})` : ''}</div>
+            <div class="flex justify-between">
+              <span>${it.qty} x ${formatRp(it.unitPrice)}</span>
+              <span>${formatRp(it.qty * it.unitPrice)}</span>
+            </div>
+          </div>
+        `).join('')}
+        ${(tx.freeItems || []).map(fi => `
+          <div>
+            <div class="font-bold">[GRATIS] ${fi.name}</div>
+            <div class="flex justify-between">
+              <span>${fi.qty} x Rp0</span>
+              <span>Rp0</span>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="space-y-0.5 text-[10px] border-b border-dashed border-black pb-1.5 mb-1.5">
+        <div class="flex justify-between"><span>Subtotal</span><span>${formatRp(tx.subtotal)}</span></div>
+        ${tx.discountAmount > 0 ? `<div class="flex justify-between"><span>Diskon (${tx.promoCode})</span><span>-${formatRp(tx.discountAmount)}</span></div>` : ''}
+        ${tx.promoCode !== '-' && tx.discountAmount === 0 ? `<div class="flex justify-between"><span>Promo</span><span>${tx.promoCode}</span></div>` : ''}
+        <div class="flex justify-between font-bold text-xs pt-0.5"><span>TOTAL</span><span>${formatRp(tx.finalTotal)}</span></div>
+        <div class="flex justify-between"><span>Diterima</span><span>${formatRp(tx.cashReceived)}</span></div>
+        <div class="flex justify-between"><span>Kembalian</span><span>${formatRp(tx.changeAmount)}</span></div>
+      </div>
+      <div class="text-center text-[10px] space-y-0.5">
+        <div>${p.receiptFooter || 'Terima kasih atas kunjungan Anda!'}</div>
+        ${p.website ? `<div>${p.website}</div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function showReceiptModal(txId) {
+  const tx = AppState.transactions.find(t => t.id === txId);
+  if (!tx) return;
+  const receiptHtml = buildReceiptHtml(tx);
+  openModal(`
+    <div class="p-5 space-y-4 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Struk Transaksi (${tx.txNumber})</h3>
+      <div class="bg-gray-100 p-3 rounded-2xl overflow-x-auto">
+        ${receiptHtml}
+      </div>
+      <div class="flex gap-2">
+        <button onclick="printThermalReceipt('${tx.id}')" class="flex-1 touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold flex items-center justify-center gap-2">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          <span>Cetak Struk 57/58mm</span>
+        </button>
+        <button onclick="closeModal()" class="px-4 py-3 rounded-2xl bg-gray-100 font-bold">Tutup</button>
+      </div>
+    </div>
+  `);
+}
+
+function printThermalReceipt(txId) {
+  const tx = AppState.transactions.find(t => t.id === txId);
+  if (!tx) return;
+  const printArea = document.getElementById('print-receipt-area');
+  if (!printArea) return;
+  printArea.innerHTML = buildReceiptHtml(tx);
+  window.print();
+}
+
+// ============================================================================
+// 9. MODUL MANAJEMEN STOK BARANG (DENGAN KOLOM LEVEL PEDAS & EDIT ADMIN)
+// ============================================================================
+function formatSpicyLevelBadge(lv) {
+  if (lv === undefined || lv === null || lv === '' || lv === 'ALL') {
+    return '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600">Semua / Non-Pedas</span>';
+  }
+  return `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-100 text-brand-red">🌶️ Level ${lv}</span>`;
+}
+
+function renderInventoryPage(container) {
+  const isAdmin = AppState.currentUser.role === 'ADMIN';
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="font-extrabold text-base text-brand-maroon">Manajemen Stok Barang & Persediaan</h2>
+          <p class="text-xs text-gray-500">Tersinkron otomatis dengan stok varian rasa & level pedas di halaman Kasir (POS)</p>
+        </div>
+        <div class="flex gap-2">
+          ${AppState.inventory.length > 0 ? `<button onclick="openStockMutationModal()" class="touch-btn px-4 py-2.5 rounded-2xl bg-amber-500 text-brand-maroon text-xs font-extrabold">+ Mutasi Stok</button>` : ''}
+          ${isAdmin ? `<button onclick="openAddInventoryModal()" class="touch-btn px-4 py-2.5 rounded-2xl bg-brand-red text-white text-xs font-extrabold">+ Barang Baru</button>` : ''}
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+              <th class="py-3 px-2">Kode</th>
+              <th class="py-3 px-2">Nama Barang / Varian</th>
+              <th class="py-3 px-2">Level Pedas</th>
+              <th class="py-3 px-2">Kategori</th>
+              <th class="py-3 px-2">Stok Tersedia</th>
+              <th class="py-3 px-2">Min. Stok</th>
+              <th class="py-3 px-2">Harga Beli</th>
+              <th class="py-3 px-2">Status</th>
+              ${isAdmin ? '<th class="py-3 px-2 text-right">Aksi</th>' : ''}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            ${AppState.inventory.length === 0 ? `
+              <tr>
+                <td colspan="${isAdmin ? 9 : 8}" class="py-8 text-center text-gray-400">
+                  Belum ada data stok barang. ${isAdmin ? 'Klik tombol "+ Barang Baru" untuk menambahkan persediaan.' : ''}
+                </td>
+              </tr>
+            ` : AppState.inventory.map(inv => {
+              const isLow = inv.stock <= inv.minStock;
+              return `
+                <tr class="hover:bg-red-50/40">
+                  <td class="py-3 px-2 font-mono font-bold">${inv.code}</td>
+                  <td class="py-3 px-2 font-extrabold text-gray-900">${inv.name}</td>
+                  <td class="py-3 px-2 whitespace-nowrap">${formatSpicyLevelBadge(inv.spicyLevel)}</td>
+                  <td class="py-3 px-2">${inv.category}</td>
+                  <td class="py-3 px-2 font-black text-sm ${isLow ? 'text-red-600' : 'text-emerald-700'}">${inv.stock} ${inv.unit}</td>
+                  <td class="py-3 px-2">${inv.minStock} ${inv.unit}</td>
+                  <td class="py-3 px-2">${formatRp(inv.buyPrice)}</td>
+                  <td class="py-3 px-2">
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${inv.stock <= 0 ? 'bg-red-600 text-white' : isLow ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-700'}">
+                      ${inv.stock <= 0 ? 'STOK HABIS' : isLow ? 'STOK MENIPIS' : 'AMAN'}
+                    </span>
+                  </td>
+                  ${isAdmin ? `
+                    <td class="py-3 px-2 text-right whitespace-nowrap">
+                      <button onclick="openEditInventoryModal('${inv.id}')" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">Edit</button>
+                    </td>
+                  ` : ''}
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Riwayat Mutasi Stok -->
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs space-y-3">
+        <h3 class="font-extrabold text-sm text-brand-maroon">Riwayat Mutasi Stok Terbaru</h3>
+        <div class="overflow-x-auto max-h-64">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+                <th class="py-2 px-2">Waktu</th>
+                <th class="py-2 px-2">Barang</th>
+                <th class="py-2 px-2">Level Pedas</th>
+                <th class="py-2 px-2">Jenis</th>
+                <th class="py-2 px-2">Masuk</th>
+                <th class="py-2 px-2">Keluar</th>
+                <th class="py-2 px-2">Sisa</th>
+                <th class="py-2 px-2">Oleh</th>
+                ${isAdmin ? '<th class="py-2 px-2 text-right">Aksi</th>' : ''}
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100">
+              ${AppState.stockMutations.length === 0 ? `
+                <tr>
+                  <td colspan="${isAdmin ? 9 : 8}" class="py-6 text-center text-gray-400">
+                    Belum ada riwayat mutasi stok tercatat.
+                  </td>
+                </tr>
+              ` : AppState.stockMutations.slice(0, 30).map(m => `
+                <tr>
+                  <td class="py-2 px-2 text-gray-500">${formatDateTime(m.createdAt)}</td>
+                  <td class="py-2 px-2 font-bold">${m.itemName}</td>
+                  <td class="py-2 px-2 whitespace-nowrap">${formatSpicyLevelBadge(m.spicyLevel)}</td>
+                  <td class="py-2 px-2">${m.type}</td>
+                  <td class="py-2 px-2 text-emerald-700 font-bold">${m.qtyIn > 0 ? `+${m.qtyIn}` : '-'}</td>
+                  <td class="py-2 px-2 text-red-600 font-bold">${m.qtyOut > 0 ? `-${m.qtyOut}` : '-'}</td>
+                  <td class="py-2 px-2 font-extrabold">${m.remainingStock}</td>
+                  <td class="py-2 px-2">${m.userName}</td>
+                  ${isAdmin ? `
+                    <td class="py-2 px-2 text-right whitespace-nowrap">
+                      <button onclick="openEditStockMutationModal('${m.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[10px]">Edit</button>
+                    </td>
+                  ` : ''}
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function openEditInventoryModal(invId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const inv = AppState.inventory.find(i => i.id === invId);
+  if (!inv) return;
+
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Edit Data Barang Persediaan (Admin)</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Kode Barang</label>
+          <input id="ei-code" type="text" value="${inv.code}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Satuan</label>
+          <input id="ei-unit" type="text" value="${inv.unit}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Nama Barang / Varian Rasa</label>
+          <input id="ei-name" type="text" value="${inv.name}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Level Pedas</label>
+          <select id="ei-level" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="ALL" ${(!inv.spicyLevel || inv.spicyLevel === 'ALL') ? 'selected' : ''}>Semua Level / Non-Pedas</option>
+            <option value="0" ${String(inv.spicyLevel) === '0' ? 'selected' : ''}>Level 0 (Tanpa Pedas)</option>
+            <option value="1" ${String(inv.spicyLevel) === '1' ? 'selected' : ''}>Level 1</option>
+            <option value="2" ${String(inv.spicyLevel) === '2' ? 'selected' : ''}>Level 2</option>
+            <option value="3" ${String(inv.spicyLevel) === '3' ? 'selected' : ''}>Level 3</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Kategori</label>
+          <select id="ei-cat" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            ${['Bahan Baku', 'Bumbu Khas', 'Kemasan', 'Perlengkapan'].map(c => `<option value="${c}" ${inv.category === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Stok Tersedia (Koreksi Admin)</label>
+          <input id="ei-stock" type="number" value="${inv.stock}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Stok Minimum</label>
+          <input id="ei-min" type="number" value="${inv.minStock}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Harga Beli Satuan (Rp)</label>
+          <input id="ei-buy" type="number" value="${inv.buyPrice}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Supplier</label>
+          <input id="ei-supplier" type="text" value="${inv.supplier || ''}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Keterangan</label>
+          <input id="ei-note" type="text" value="${inv.note || ''}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <div class="flex gap-2 justify-end pt-1">
+        <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-gray-100 font-bold">Batal</button>
+        <button type="button" onclick="saveEditInventoryItem('${inv.id}')" class="px-5 py-2.5 rounded-xl bg-brand-red text-white font-extrabold">Simpan Perubahan</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveEditInventoryItem(invId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const inv = AppState.inventory.find(i => i.id === invId);
+  if (!inv) return;
+
+  const oldStock = inv.stock;
+  inv.code = document.getElementById('ei-code').value.trim() || inv.code;
+  inv.unit = document.getElementById('ei-unit').value.trim() || inv.unit;
+  inv.name = document.getElementById('ei-name').value.trim() || inv.name;
+  inv.spicyLevel = document.getElementById('ei-level').value;
+  inv.category = document.getElementById('ei-cat').value;
+  inv.supplier = document.getElementById('ei-supplier').value.trim();
+  inv.stock = Math.max(0, Number(document.getElementById('ei-stock').value) || 0);
+  inv.minStock = Math.max(0, Number(document.getElementById('ei-min').value) || 0);
+  inv.buyPrice = Math.max(0, Number(document.getElementById('ei-buy').value) || 0);
+  inv.note = document.getElementById('ei-note').value.trim();
+
+  await dbPut('inventory', inv);
+
+  if (oldStock !== inv.stock) {
+    const diff = inv.stock - oldStock;
+    const mut = {
+      id: generateId('MUT'),
+      createdAt: new Date().toISOString(),
+      itemId: inv.id,
+      itemName: inv.name,
+      spicyLevel: inv.spicyLevel || 'ALL',
+      type: 'KOREKSI_ADMIN',
+      qtyIn: diff > 0 ? diff : 0,
+      qtyOut: diff < 0 ? Math.abs(diff) : 0,
+      remainingStock: inv.stock,
+      note: `Koreksi manual Admin (${oldStock} -> ${inv.stock})`,
+      userName: AppState.currentUser.name,
+      synced: false
+    };
+    AppState.stockMutations.unshift(mut);
+    await dbPut('stockMutations', mut);
+  }
+
+  await logActivity('EDIT_BARANG', `Admin mengedit master barang ${inv.code} - ${inv.name} (Stok: ${inv.stock} ${inv.unit})`);
+  triggerRealtimeAutoPush(`Edit barang ${inv.name}`, true);
+  closeModal();
+  renderInventoryPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+  showToast('Data barang berhasil diperbarui!', 'success');
+}
+
+function openEditStockMutationModal(mutId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const mut = AppState.stockMutations.find(m => m.id === mutId);
+  if (!mut) return;
+
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Edit Riwayat Mutasi Stok (Admin)</h3>
+      <div>
+        <label class="block font-bold mb-1">Nama Barang</label>
+        <input type="text" value="${mut.itemName}" disabled class="w-full px-3 py-2 rounded-xl border border-gray-200 bg-gray-50 font-semibold text-gray-500" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Jenis Mutasi</label>
+          <input id="esm-type" type="text" value="${mut.type}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Sisa Stok Tercatat</label>
+          <input id="esm-rem" type="number" value="${mut.remainingStock}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Jumlah Masuk (+)</label>
+          <input id="esm-in" type="number" value="${mut.qtyIn}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Jumlah Keluar (-)</label>
+          <input id="esm-out" type="number" value="${mut.qtyOut}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Keterangan</label>
+        <input id="esm-note" type="text" value="${mut.note || ''}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+      </div>
+      <div class="flex gap-2 justify-end pt-1">
+        <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-gray-100 font-bold">Batal</button>
+        <button type="button" onclick="saveEditStockMutation('${mut.id}')" class="px-5 py-2.5 rounded-xl bg-brand-red text-white font-extrabold">Simpan Mutasi</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveEditStockMutation(mutId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const mut = AppState.stockMutations.find(m => m.id === mutId);
+  if (!mut) return;
+
+  mut.type = document.getElementById('esm-type').value.trim() || mut.type;
+  mut.qtyIn = Number(document.getElementById('esm-in').value) || 0;
+  mut.qtyOut = Number(document.getElementById('esm-out').value) || 0;
+  mut.remainingStock = Number(document.getElementById('esm-rem').value) || 0;
+  mut.note = document.getElementById('esm-note').value.trim();
+  mut.synced = false;
+
+  await dbPut('stockMutations', mut);
+  await logActivity('EDIT_MUTASI_STOK', `Admin mengedit log mutasi stok ${mut.itemName}`);
+  triggerRealtimeAutoPush(`Edit mutasi stok ${mut.itemName}`, true);
+  closeModal();
+  renderInventoryPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+  showToast('Riwayat mutasi stok diperbarui!', 'success');
+}
+
+function openStockMutationModal() {
+  openModal(`
+    <div class="p-5 space-y-4 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Catat Transaksi / Mutasi Stok</h3>
+      <div>
+        <label class="block font-bold mb-1">Pilih Barang</label>
+        <select id="sm-item" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+          ${AppState.inventory.map(i => {
+            const lvText = (i.spicyLevel && i.spicyLevel !== 'ALL') ? ` [Level ${i.spicyLevel}]` : '';
+            return `<option value="${i.id}">${i.code} — ${i.name}${lvText} (Sisa: ${i.stock} ${i.unit})</option>`;
+          }).join('')}
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Jenis Mutasi</label>
+          <select id="sm-type" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+            <option value="PENERIMAAN">Penerimaan Barang (+)</option>
+            <option value="STOK_RUSAK">Stok Rusak (-)</option>
+            <option value="STOK_HILANG">Stok Hilang (-)</option>
+            <option value="RETUR_SUPPLIER">Retur Barang (-)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Jumlah</label>
+          <input id="sm-qty" type="number" min="1" value="10" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Keterangan</label>
+        <input id="sm-note" type="text" placeholder="Contoh: Restock mingguan dari supplier" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <button onclick="saveStockMutation()" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Mutasi Stok</button>
+    </div>
+  `);
+}
+
+async function saveStockMutation() {
+  const itemId = document.getElementById('sm-item').value;
+  const type = document.getElementById('sm-type').value;
+  const qty = Math.max(1, Number(document.getElementById('sm-qty').value) || 0);
+  const note = document.getElementById('sm-note').value.trim() || type;
+
+  const inv = AppState.inventory.find(i => i.id === itemId);
+  if (!inv) return;
+
+  const isIncoming = type === 'PENERIMAAN';
+  const qtyIn = isIncoming ? qty : 0;
+  const qtyOut = isIncoming ? 0 : qty;
+
+  inv.stockIn = (Number(inv.stockIn) || 0) + qtyIn;
+  inv.stockOut = (Number(inv.stockOut) || 0) + qtyOut;
+  inv.stock = Math.max(0, (Number(inv.stock) || 0) + qtyIn - qtyOut);
+  await dbPut('inventory', inv);
+
+  const mut = {
+    id: generateId('MUT'),
+    createdAt: new Date().toISOString(),
+    itemId: inv.id,
+    itemName: inv.name,
+    spicyLevel: inv.spicyLevel || 'ALL',
+    type,
+    qtyIn,
+    qtyOut,
+    remainingStock: inv.stock,
+    note,
+    userName: AppState.currentUser.name,
+    synced: false
+  };
+  AppState.stockMutations.unshift(mut);
+  await dbPut('stockMutations', mut);
+  await logActivity('MUTASI_STOK', `${type} pada ${inv.name} (Masuk: ${qtyIn}, Keluar: ${qtyOut}, Sisa: ${inv.stock})`);
+  triggerRealtimeAutoPush(`Mutasi stok ${inv.name}`, true);
+
+  closeModal();
+  renderInventoryPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+  showToast('Mutasi stok berhasil dicatat!', 'success');
+}
+
+function openAddInventoryModal() {
+  const menuOptions = AppState.products.map(p => `<option value="${p.name}">Menu: ${p.name} (${p.category})</option>`).join('');
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Tambah Master Barang Persediaan</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Kode Barang</label>
+          <input id="ai-code" type="text" value="BRG-00${AppState.inventory.length + 1}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Satuan</label>
+          <input id="ai-unit" type="text" value="cup" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Pilih Cepat Varian Menu (Opsional)</label>
+          <select onchange="if(this.value) document.getElementById('ai-name').value = this.value;" class="w-full px-3 py-2 rounded-xl border border-red-200 bg-red-50/40 font-semibold text-brand-maroon">
+            <option value="">-- Pilih Varian Menu agar Otomatis Sinkron dengan Kasir --</option>
+            ${menuOptions}
+            <option value="Ekstrak Pedas">Bumbu: Ekstrak Pedas</option>
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Nama Barang / Varian Rasa</label>
+          <input id="ai-name" type="text" placeholder="Contoh: Mango, Original Tea, atau Ekstrak Pedas" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Level Pedas</label>
+          <select id="ai-level" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="ALL">Semua Level / Non-Pedas</option>
+            <option value="0">Level 0 (Tanpa Pedas)</option>
+            <option value="1">Level 1</option>
+            <option value="2">Level 2</option>
+            <option value="3">Level 3</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Kategori</label>
+          <select id="ai-cat" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="Bahan Baku">Bahan Baku / Varian Rasa</option>
+            <option value="Bumbu Khas">Bumbu Khas / Level Pedas</option>
+            <option value="Kemasan">Kemasan</option>
+            <option value="Perlengkapan">Perlengkapan</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Stok Awal</label>
+          <input id="ai-stock" type="number" value="100" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Stok Minimum</label>
+          <input id="ai-min" type="number" value="20" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Harga Beli Satuan (Rp)</label>
+          <input id="ai-buy" type="number" value="1000" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <button onclick="saveNewInventoryItem()" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Barang</button>
+    </div>
+  `);
+}
+
+async function saveNewInventoryItem() {
+  const code = document.getElementById('ai-code').value.trim();
+  const name = document.getElementById('ai-name').value.trim();
+  const spicyLevel = document.getElementById('ai-level')?.value || 'ALL';
+  const category = document.getElementById('ai-cat')?.value || 'Bahan Baku';
+  const unit = document.getElementById('ai-unit').value.trim() || 'cup';
+  const stock = Number(document.getElementById('ai-stock').value) || 0;
+  const minStock = Number(document.getElementById('ai-min').value) || 10;
+  const buyPrice = Number(document.getElementById('ai-buy').value) || 0;
+
+  if (!name) return showToast('Nama barang wajib diisi!', 'error');
+
+  const item = {
+    id: generateId('INV'),
+    code,
+    name,
+    spicyLevel,
+    category,
+    unit,
+    initialStock: stock,
+    stockIn: 0,
+    stockOut: 0,
+    stock,
+    minStock,
+    buyPrice,
+    supplier: '-',
+    purchaseDate: todayStr(),
+    note: ''
+  };
+  AppState.inventory.push(item);
+  await dbPut('inventory', item);
+
+  const matchedProd = AppState.products.find(p => p.name.toLowerCase().trim() === name.toLowerCase().trim());
+  if (matchedProd && !matchedProd.stockItemId) {
+    matchedProd.stockItemId = item.id;
+    await dbPut('products', matchedProd);
+  }
+
+  await logActivity('TAMBAH_BARANG', `Menambah item stok ${name} [Level: ${spicyLevel}] (${stock} ${item.unit})`);
+  triggerRealtimeAutoPush(`Item stok baru ${name}`, true);
+  closeModal();
+  renderInventoryPage(document.getElementById('main-content'));
+  if (window.lucide) lucide.createIcons();
+  showToast('Item barang baru berhasil ditambahkan & tersinkron dengan Kasir!', 'success');
+}
+
+// ============================================================================
+// 10. DASHBOARD UTAMA & GRAFIK ANALISIS
+// ============================================================================
+function renderDashboardPage(container) {
+  const today = todayStr();
+  const completedTx = AppState.transactions.filter(t => t.status === 'COMPLETED');
+  const todayTx = completedTx.filter(t => (t.createdAt || '').startsWith(today));
+
+  const todaySales = todayTx.reduce((s, t) => s + (Number(t.finalTotal) || 0), 0);
+  const totalSales = completedTx.reduce((s, t) => s + (Number(t.finalTotal) || 0), 0);
+  const totalHpp = completedTx.reduce((s, t) => s + (Number(t.totalHpp) || 0), 0);
+  const grossProfit = totalSales - totalHpp;
+
+  const totalCupsSold = completedTx.reduce((s, t) => {
+    const paid = (t.items || []).reduce((a, b) => a + (Number(b.qty) || 0), 0);
+    const free = (t.freeItems || []).reduce((a, b) => a + (Number(b.qty) || 0), 0);
+    return s + paid + free;
+  }, 0);
+
+  const totalDiscount = completedTx.reduce((s, t) => s + (Number(t.discountAmount) || 0), 0);
+  const totalFreeValue = completedTx.reduce((s, t) => s + (Number(t.freeValue) || 0), 0);
+
+  const cashIn = AppState.cashEntries.filter(c => c.type === 'IN').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const cashOut = AppState.cashEntries.filter(c => c.type === 'OUT').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const netProfit = grossProfit - cashOut;
+  const cashBalance = (Number(AppState.settings.initialCashBalance) || 0) + cashIn - cashOut;
+
+  const lowStockItems = AppState.inventory.filter(i => i.stock <= i.minStock);
+
+  container.innerHTML = `
+    <div class="space-y-5">
+      <!-- KPI CARDS -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white rounded-3xl p-4 border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Penjualan Hari Ini</span>
+          <p class="text-xl sm:text-2xl font-black text-brand-red mt-1">${formatRp(todaySales)}</p>
+          <p class="text-[11px] text-gray-500 mt-1">${todayTx.length} Transaksi hari ini</p>
+        </div>
+        <div class="bg-white rounded-3xl p-4 border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Total Pendapatan</span>
+          <p class="text-xl sm:text-2xl font-black text-brand-maroon mt-1">${formatRp(totalSales)}</p>
+          <p class="text-[11px] text-gray-500 mt-1">${totalCupsSold} Cup terjual</p>
+        </div>
+        <div class="bg-white rounded-3xl p-4 border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Laba Kotor / Bersih</span>
+          <p class="text-xl sm:text-2xl font-black text-emerald-700 mt-1">${formatRp(netProfit)}</p>
+          <p class="text-[11px] text-gray-500 mt-1">Kotor: ${formatRp(grossProfit)} • HPP: ${formatRp(totalHpp)}</p>
+        </div>
+        <div class="bg-white rounded-3xl p-4 border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Saldo Kas Saat Ini</span>
+          <p class="text-xl sm:text-2xl font-black text-amber-700 mt-1">${formatRp(cashBalance)}</p>
+          <p class="text-[11px] text-gray-500 mt-1">Promo & Gratis: ${formatRp(totalDiscount + totalFreeValue)}</p>
+        </div>
+      </div>
+
+      <!-- GRAFIK & PERINGATAN STOK -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs">
+          <h3 class="font-extrabold text-sm text-brand-maroon mb-3">Grafik Penjualan 7 Hari Terakhir</h3>
+          <div class="h-64">
+            <canvas id="dashboard-sales-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs space-y-3">
+          <h3 class="font-extrabold text-sm text-brand-maroon flex items-center justify-between">
+            <span>Peringatan Stok Menipis</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-red-100 text-brand-red">${lowStockItems.length}</span>
+          </h3>
+          <div class="space-y-2 max-h-60 overflow-y-auto">
+            ${lowStockItems.length === 0 ? `
+              <p class="text-xs text-gray-400 py-6 text-center">Tidak ada stok yang menipis atau belum ada data stok.</p>
+            ` : lowStockItems.map(item => `
+              <div class="p-3 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-between text-xs">
+                <div>
+                  <p class="font-extrabold text-brand-maroon">${item.name}</p>
+                  <p class="text-[11px] text-gray-500">Min: ${item.minStock} ${item.unit}</p>
+                </div>
+                <span class="font-black text-red-600">${item.stock} ${item.unit}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  renderDashboardChart(completedTx);
+}
+
+function renderDashboardChart(completedTx) {
+  const canvas = document.getElementById('dashboard-sales-chart');
+  if (!canvas || typeof Chart === 'undefined') return;
+
+  const labels = [];
+  const values = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    labels.push(`${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`);
+    const daySum = completedTx
+      .filter(t => (t.createdAt || '').startsWith(key))
+      .reduce((s, t) => s + (Number(t.finalTotal) || 0), 0);
+    values.push(daySum);
+  }
+
+  new Chart(canvas, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Penjualan (Rp)',
+        data: values,
+        backgroundColor: '#D32F2F',
+        borderRadius: 10
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true }
+      }
+    }
+  });
+}
+
+// ============================================================================
+// 11. MODUL KEUANGAN & BUKU KAS (AWAL KOSONG + EDIT ADMIN)
+// ============================================================================
+function renderFinancePage(container) {
+  const isAdmin = AppState.currentUser.role === 'ADMIN';
+  const initBal = Number(AppState.settings.initialCashBalance) || 0;
+  const totalIn = AppState.cashEntries.filter(c => c.type === 'IN').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const totalOut = AppState.cashEntries.filter(c => c.type === 'OUT').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const finalBal = initBal + totalIn - totalOut;
+
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Saldo Awal Kas</span>
+          <p class="text-lg font-black text-gray-800 mt-1">${formatRp(initBal)}</p>
+        </div>
+        <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Total Kas Masuk</span>
+          <p class="text-lg font-black text-emerald-700 mt-1">+${formatRp(totalIn)}</p>
+        </div>
+        <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Total Kas Keluar</span>
+          <p class="text-lg font-black text-red-600 mt-1">-${formatRp(totalOut)}</p>
+        </div>
+        <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs">
+          <span class="text-[11px] font-bold text-gray-500 uppercase">Saldo Akhir Kas</span>
+          <p class="text-lg font-black text-brand-maroon mt-1">${formatRp(finalBal)}</p>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-extrabold text-base text-brand-maroon">Buku Kas Masuk & Pengeluaran Operasional</h2>
+        <div class="flex gap-2">
+          <button onclick="openCashEntryModal('IN')" class="touch-btn px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold">+ Kas Masuk</button>
+          <button onclick="openCashEntryModal('OUT')" class="touch-btn px-4 py-2.5 rounded-2xl bg-brand-red text-white text-xs font-extrabold">+ Kas Keluar / Biaya</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+              <th class="py-3 px-2">Tanggal</th>
+              <th class="py-3 px-2">Jenis</th>
+              <th class="py-3 px-2">Kategori</th>
+              <th class="py-3 px-2">Keterangan</th>
+              <th class="py-3 px-2">Metode</th>
+              <th class="py-3 px-2">Nominal</th>
+              <th class="py-3 px-2">Dicatat Oleh</th>
+              ${isAdmin ? '<th class="py-3 px-2 text-right">Aksi</th>' : ''}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            ${AppState.cashEntries.length === 0 ? `
+              <tr>
+                <td colspan="${isAdmin ? 8 : 7}" class="py-8 text-center text-gray-400">
+                  Belum ada data keuangan dan kas tercatat.
+                </td>
+              </tr>
+            ` : AppState.cashEntries.map(ce => `
+              <tr class="hover:bg-red-50/30">
+                <td class="py-3 px-2 text-gray-500">${formatDateTime(ce.date)}</td>
+                <td class="py-3 px-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${ce.type === 'IN' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
+                    ${ce.type === 'IN' ? 'KAS MASUK' : 'KAS KELUAR'}
+                  </span>
+                </td>
+                <td class="py-3 px-2 font-bold">${ce.category}</td>
+                <td class="py-3 px-2">${ce.description}</td>
+                <td class="py-3 px-2">${ce.paymentMethod}</td>
+                <td class="py-3 px-2 font-black ${ce.type === 'IN' ? 'text-emerald-700' : 'text-red-600'}">
+                  ${ce.type === 'IN' ? '+' : '-'}${formatRp(ce.amount)}
+                </td>
+                <td class="py-3 px-2">${ce.userName}</td>
+                ${isAdmin ? `
+                  <td class="py-3 px-2 text-right whitespace-nowrap">
+                    <button onclick="openEditCashEntryModal('${ce.id}')" class="px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">Edit</button>
+                  </td>
+                ` : ''}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openCashEntryModal(type) {
+  const isIn = type === 'IN';
+  const cats = isIn
+    ? ['Pemasukan Lainnya', 'Tambahan Modal', 'Penjualan Tunai', 'Penjualan QRIS', 'Penjualan Transfer']
+    : ['Pembelian Bahan Baku', 'Pembelian Perlengkapan', 'Pembayaran Listrik', 'Pembayaran Air', 'Transportasi', 'Biaya Operasional', 'Biaya Lainnya'];
+
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">${isIn ? 'Catat Kas Masuk' : 'Catat Kas Keluar / Pengeluaran'}</h3>
+      <div>
+        <label class="block font-bold mb-1">Kategori</label>
+        <select id="ce-cat" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+          ${cats.map(c => `<option value="${c}">${c}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Keterangan</label>
+        <input id="ce-desc" type="text" placeholder="Contoh: Beli es batu kristal & gula pasir" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Nominal (Rp)</label>
+          <input id="ce-amt" type="number" min="1" placeholder="50000" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Metode</label>
+          <select id="ce-method" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+            <option value="Tunai">Tunai</option>
+            <option value="Transfer">Transfer</option>
+            <option value="QRIS">QRIS</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="saveNewCashEntry('${type}')" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Catatan Kas</button>
+    </div>
+  `);
+}
+
+async function saveNewCashEntry(type) {
+  const category = document.getElementById('ce-cat').value;
+  const description = document.getElementById('ce-desc').value.trim() || category;
+  const amount = Number(document.getElementById('ce-amt').value) || 0;
+  const paymentMethod = document.getElementById('ce-method').value;
+
+  if (amount <= 0) return showToast('Masukkan nominal lebih dari Rp0!', 'error');
+
+  const entry = {
+    id: generateId('KAS'),
+    date: new Date().toISOString(),
+    type,
+    category,
+    description,
+    amount,
+    paymentMethod,
+    userName: AppState.currentUser.name,
+    synced: false
+  };
+  AppState.cashEntries.unshift(entry);
+  await dbPut('cashEntries', entry);
+  await logActivity(type === 'IN' ? 'KAS_MASUK' : 'KAS_KELUAR', `${category}: ${formatRp(amount)}`);
+  triggerRealtimeAutoPush(`Catatan kas ${category}`, true);
+  closeModal();
+  renderFinancePage(document.getElementById('main-content'));
+  showToast('Catatan kas berhasil disimpan!', 'success');
+}
+
+function openEditCashEntryModal(ceId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const ce = AppState.cashEntries.find(c => c.id === ceId);
+  if (!ce) return;
+
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Edit Catatan Kas (Admin)</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Jenis Kas</label>
+          <select id="ece-type" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            <option value="IN" ${ce.type === 'IN' ? 'selected' : ''}>KAS MASUK</option>
+            <option value="OUT" ${ce.type === 'OUT' ? 'selected' : ''}>KAS KELUAR</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Metode</label>
+          <select id="ece-method" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold">
+            ${['Tunai', 'QRIS', 'Transfer', 'Lainnya'].map(m => `<option value="${m}" ${ce.paymentMethod === m ? 'selected' : ''}>${m}</option>`).join('')}
+          </select>
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Kategori</label>
+          <input id="ece-cat" type="text" value="${ce.category}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Keterangan</label>
+          <input id="ece-desc" type="text" value="${ce.description}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="col-span-2">
+          <label class="block font-bold mb-1">Nominal (Rp)</label>
+          <input id="ece-amt" type="number" value="${ce.amount}" class="w-full px-3 py-2 rounded-xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <div class="flex gap-2 justify-end pt-1">
+        <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-xl bg-gray-100 font-bold">Batal</button>
+        <button type="button" onclick="saveEditCashEntry('${ce.id}')" class="px-5 py-2.5 rounded-xl bg-brand-red text-white font-extrabold">Simpan Perubahan</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveEditCashEntry(ceId) {
+  if (AppState.currentUser?.role !== 'ADMIN') return;
+  const ce = AppState.cashEntries.find(c => c.id === ceId);
+  if (!ce) return;
+
+  ce.type = document.getElementById('ece-type').value;
+  ce.paymentMethod = document.getElementById('ece-method').value;
+  ce.category = document.getElementById('ece-cat').value.trim() || ce.category;
+  ce.description = document.getElementById('ece-desc').value.trim() || ce.description;
+  ce.amount = Number(document.getElementById('ece-amt').value) || 0;
+  ce.synced = false;
+
+  await dbPut('cashEntries', ce);
+  await logActivity('EDIT_KAS', `Admin mengedit catatan kas ${ce.category} (${formatRp(ce.amount)})`);
+  triggerRealtimeAutoPush(`Edit kas ${ce.category}`, true);
+  closeModal();
+  renderFinancePage(document.getElementById('main-content'));
+  showToast('Catatan kas berhasil diperbarui!', 'success');
+}
+
+// ============================================================================
+// 12. LAPORAN & EXPORT PDF / EXCEL MULTI-SHEET
+// ============================================================================
+function renderReportsPage(container) {
+  const completedTx = AppState.transactions.filter(t => t.status === 'COMPLETED');
+  const totalRev = completedTx.reduce((s, t) => s + (Number(t.finalTotal) || 0), 0);
+  const totalHpp = completedTx.reduce((s, t) => s + (Number(t.totalHpp) || 0), 0);
+  const totalGross = totalRev - totalHpp;
+  const totalExpense = AppState.cashEntries.filter(c => c.type === 'OUT').reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const netProfit = totalGross - totalExpense;
+
+  const promoA = completedTx.filter(t => t.promoId === 'PROMO_A');
+  const promoB = completedTx.filter(t => t.promoId === 'PROMO_B');
+  const promoC = completedTx.filter(t => t.promoId === 'PROMO_C');
+
+  container.innerHTML = `
+    <div class="space-y-5">
+      <div class="bg-white p-5 rounded-3xl border border-red-100 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="font-extrabold text-base text-brand-maroon">Laporan Laba Rugi, Promo & Ekspor Dokumen</h2>
+          <p class="text-xs text-gray-500">Ekspor laporan resmi ke PDF atau Excel Multi-Sheet</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="exportPdfReport()" class="touch-btn px-4 py-2.5 rounded-2xl bg-brand-red text-white text-xs font-extrabold">Export PDF</button>
+          <button onclick="exportExcelMultiSheet()" class="touch-btn px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold">Export Excel (.xlsx)</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-white p-5 rounded-3xl border border-red-100 shadow-xs space-y-2.5 text-xs">
+          <h3 class="font-extrabold text-sm text-brand-maroon border-b pb-2">Ringkasan Laba Rugi Usaha</h3>
+          <div class="flex justify-between"><span>Pendapatan Bersih Penjualan</span><span class="font-bold">${formatRp(totalRev)}</span></div>
+          <div class="flex justify-between"><span>Total HPP (Produk Terjual & Gratis)</span><span class="font-bold text-red-600">-${formatRp(totalHpp)}</span></div>
+          <div class="flex justify-between font-extrabold text-sm border-t pt-2"><span>Laba Kotor</span><span class="text-emerald-700">${formatRp(totalGross)}</span></div>
+          <div class="flex justify-between"><span>Total Biaya Operasional / Kas Keluar</span><span class="font-bold text-red-600">-${formatRp(totalExpense)}</span></div>
+          <div class="flex justify-between font-black text-base border-t pt-2 text-brand-maroon"><span>LABA BERSIH</span><span>${formatRp(netProfit)}</span></div>
+        </div>
+
+        <div class="bg-white p-5 rounded-3xl border border-red-100 shadow-xs space-y-2.5 text-xs">
+          <h3 class="font-extrabold text-sm text-brand-maroon border-b pb-2">Ringkasan Penggunaan Promo</h3>
+          <div class="flex justify-between"><span>Transaksi Promo A (Beli 1 Gratis Original)</span><span class="font-bold">${promoA.length} trx</span></div>
+          <div class="flex justify-between"><span>Transaksi Promo B (Paket 2 Cup Rp15.000)</span><span class="font-bold">${promoB.length} trx</span></div>
+          <div class="flex justify-between"><span>Transaksi Promo C (Beli 2 Gratis Original)</span><span class="font-bold">${promoC.length} trx</span></div>
+          <div class="flex justify-between border-t pt-2"><span>Total Nominal Diskon Promo</span><span class="font-bold text-amber-700">${formatRp(completedTx.reduce((s, t) => s + (Number(t.discountAmount) || 0), 0))}</span></div>
+          <div class="flex justify-between"><span>Total Nilai Produk Gratis</span><span class="font-bold text-emerald-700">${formatRp(completedTx.reduce((s, t) => s + (Number(t.freeValue) || 0), 0))}</span></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function exportPdfReport() {
+  if (!window.jspdf) return showToast('Library PDF belum termuat.', 'error');
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const p = AppState.profile;
+  const shopName = (p.shopName && p.shopName.trim()) ? p.shopName : 'TEH PEDAS INDONESIA';
+
+  doc.setFontSize(16);
+  doc.text(shopName, 14, 18);
+  doc.setFontSize(10);
+  if (p.address) doc.text(p.address, 14, 24);
+  doc.text(`Laporan Penjualan & Laba Rugi — Dicetak: ${formatDateTime(new Date().toISOString())}`, 14, 31);
+
+  const rows = AppState.transactions.map(t => [
+    t.txNumber,
+    formatDateTime(t.createdAt),
+    t.cashierName,
+    t.promoCode,
+    formatRp(t.finalTotal),
+    formatRp(t.totalHpp),
+    formatRp(t.grossProfit),
+    t.status
+  ]);
+
+  doc.autoTable({
+    startY: 36,
+    head: [['No. Trx', 'Waktu', 'Kasir', 'Promo', 'Total', 'HPP', 'Laba Kotor', 'Status']],
+    body: rows
+  });
+
+  doc.save(`Laporan_TehPedas_${todayStr()}.pdf`);
+  showToast('Laporan PDF berhasil diunduh!', 'success');
+}
+
+function exportExcelMultiSheet() {
+  if (typeof XLSX === 'undefined') return showToast('Library Excel belum termuat.', 'error');
+  const wb = XLSX.utils.book_new();
+
+  const txSheet = XLSX.utils.json_to_sheet(AppState.transactions.map(t => ({
+    No_Transaksi: t.txNumber,
+    Waktu: formatDateTime(t.createdAt),
+    Kasir: t.cashierName,
+    Subtotal: t.subtotal,
+    Diskon: t.discountAmount,
+    Total_Bayar: t.finalTotal,
+    Total_HPP: t.totalHpp,
+    Laba_Kotor: t.grossProfit,
+    Promo: t.promoCode,
+    Metode: t.paymentMethod,
+    Status: t.status
+  })));
+  XLSX.utils.book_append_sheet(wb, txSheet, 'Transaksi');
+
+  const invSheet = XLSX.utils.json_to_sheet(AppState.inventory);
+  XLSX.utils.book_append_sheet(wb, invSheet, 'Stok_Barang');
+
+  const kasInSheet = XLSX.utils.json_to_sheet(AppState.cashEntries.filter(c => c.type === 'IN'));
+  XLSX.utils.book_append_sheet(wb, kasInSheet, 'Kas_Masuk');
+
+  const kasOutSheet = XLSX.utils.json_to_sheet(AppState.cashEntries.filter(c => c.type === 'OUT'));
+  XLSX.utils.book_append_sheet(wb, kasOutSheet, 'Kas_Keluar');
+
+  XLSX.writeFile(wb, `Laporan_Lengkap_TehPedas_${todayStr()}.xlsx`);
+  showToast('Laporan Excel Multi-Sheet berhasil diunduh!', 'success');
+}
+
+// ============================================================================
+// 13. MANAJEMEN PENGGUNA & PROFIL KEDAI
+// ============================================================================
+function renderUsersPage(container) {
+  container.innerHTML = `
+    <div class="space-y-4">
+      <div class="bg-white p-4 rounded-3xl border border-red-100 shadow-xs flex items-center justify-between">
+        <div>
+          <h2 class="font-extrabold text-base text-brand-maroon">Manajemen Pengguna & Hak Akses Gmail</h2>
+          <p class="text-xs text-gray-500">Kelola akun Admin, Keuangan, dan Kasir</p>
+        </div>
+        <button onclick="openAddUserModal()" class="touch-btn px-4 py-2.5 rounded-2xl bg-brand-red text-white text-xs font-extrabold">+ Tambah Pengguna</button>
+      </div>
+
+      <div class="bg-white rounded-3xl p-4 sm:p-5 border border-red-100 shadow-xs overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-gray-200 text-gray-500 uppercase text-[11px]">
+              <th class="py-3 px-2">Nama</th>
+              <th class="py-3 px-2">Email Google</th>
+              <th class="py-3 px-2">Role</th>
+              <th class="py-3 px-2">Status</th>
+              <th class="py-3 px-2 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-gray-100">
+            ${AppState.users.map(u => `
+              <tr>
+                <td class="py-3 px-2 font-extrabold">${u.name}</td>
+                <td class="py-3 px-2 font-mono">${u.email}</td>
+                <td class="py-3 px-2"><span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900">${u.role}</span></td>
+                <td class="py-3 px-2">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${u.active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}">
+                    ${u.active ? 'AKTIF' : 'NONAKTIF'}
+                  </span>
+                </td>
+                <td class="py-3 px-2 text-right">
+                  <button onclick="openEditUserModal('${u.id}')" class="px-3 py-1 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">Edit</button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function openAddUserModal() {
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Tambah Akun Pengguna Baru</h3>
+      <div>
+        <label class="block font-bold mb-1">Nama Lengkap</label>
+        <input id="nu-name" type="text" placeholder="Contoh: Budi Santoso" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Alamat Email Gmail</label>
+        <input id="nu-email" type="email" placeholder="budi@gmail.com" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Tingkatan Hak Akses (Role)</label>
+        <select id="nu-role" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+          <option value="KASIR">KASIR</option>
+          <option value="KEUANGAN">KEUANGAN</option>
+          <option value="ADMIN">ADMIN (OWNER)</option>
+        </select>
+      </div>
+      <button onclick="saveNewUser()" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Pengguna</button>
+    </div>
+  `);
+}
+
+async function saveNewUser() {
+  const name = document.getElementById('nu-name').value.trim();
+  const email = document.getElementById('nu-email').value.trim().toLowerCase();
+  const role = document.getElementById('nu-role').value;
+  if (!name || !email) return showToast('Nama dan email Gmail wajib diisi!', 'error');
+
+  const user = { id: generateId('USR'), name, email, role, active: true, createdAt: todayStr() };
+  AppState.users.push(user);
+  await dbPut('users', user);
+  await logActivity('TAMBAH_PENGGUNA', `Menambahkan akun ${email} (${role})`);
+  triggerRealtimeAutoPush(`Tambah pengguna ${email}`, true);
+  closeModal();
+  renderUsersPage(document.getElementById('main-content'));
+  showToast('Pengguna berhasil ditambahkan!', 'success');
+}
+
+function openEditUserModal(userId) {
+  const u = AppState.users.find(x => x.id === userId);
+  if (!u) return;
+  openModal(`
+    <div class="p-5 space-y-3 text-xs">
+      <h3 class="font-extrabold text-base text-brand-maroon pr-8">Edit Pengguna: ${u.name}</h3>
+      <div>
+        <label class="block font-bold mb-1">Nama Lengkap</label>
+        <input id="eu-name" type="text" value="${u.name}" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <div>
+        <label class="block font-bold mb-1">Email Google</label>
+        <input id="eu-email" type="email" value="${u.email}" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Role</label>
+          <select id="eu-role" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+            <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>ADMIN</option>
+            <option value="KEUANGAN" ${u.role === 'KEUANGAN' ? 'selected' : ''}>KEUANGAN</option>
+            <option value="KASIR" ${u.role === 'KASIR' ? 'selected' : ''}>KASIR</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Status Akun</label>
+          <select id="eu-active" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold">
+            <option value="true" ${u.active ? 'selected' : ''}>AKTIF</option>
+            <option value="false" ${!u.active ? 'selected' : ''}>NONAKTIF</option>
+          </select>
+        </div>
+      </div>
+      <button onclick="saveEditUser('${u.id}')" class="w-full touch-btn py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Perubahan</button>
+    </div>
+  `);
+}
+
+async function saveEditUser(userId) {
+  const u = AppState.users.find(x => x.id === userId);
+  if (!u) return;
+  u.name = document.getElementById('eu-name').value.trim() || u.name;
+  u.email = document.getElementById('eu-email').value.trim().toLowerCase() || u.email;
+  u.role = document.getElementById('eu-role').value;
+  u.active = document.getElementById('eu-active').value === 'true';
+  await dbPut('users', u);
+  await logActivity('EDIT_PENGGUNA', `Mengedit pengguna ${u.email} (${u.role})`);
+  triggerRealtimeAutoPush(`Edit pengguna ${u.email}`, true);
+  closeModal();
+  renderUsersPage(document.getElementById('main-content'));
+  showToast('Data pengguna diperbarui!', 'success');
+}
+
+function renderProfilePage(container) {
+  const p = AppState.profile;
+  container.innerHTML = `
+    <div class="bg-white rounded-3xl p-5 sm:p-6 border border-red-100 shadow-xs max-w-3xl space-y-4 text-xs">
+      <h2 class="font-extrabold text-base text-brand-maroon">Identitas & Profil Kedai</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block font-bold mb-1">Nama Kedai</label>
+          <input id="pr-name" type="text" value="${p.shopName || ''}" placeholder="Masukkan nama kedai..." class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Slogan Kedai</label>
+          <input id="pr-slogan" type="text" value="${p.slogan || ''}" placeholder="Masukkan slogan kedai..." class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-bold mb-1">Alamat Lengkap Kedai</label>
+          <input id="pr-address" type="text" value="${p.address || ''}" placeholder="Masukkan alamat lengkap kedai..." class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Nomor Telepon / WhatsApp</label>
+          <input id="pr-phone" type="text" value="${p.phone || ''}" placeholder="Contoh: 0812-xxxx-xxxx" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Email Kedai</label>
+          <input id="pr-email" type="email" value="${p.email || ''}" placeholder="kedai@domain.com" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Nama Pemilik (Owner)</label>
+          <input id="pr-owner" type="text" value="${p.ownerName || ''}" placeholder="Masukkan nama pemilik..." class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div>
+          <label class="block font-bold mb-1">Website / Media Sosial</label>
+          <input id="pr-web" type="text" value="${p.website || ''}" placeholder="@tehpedasindonesia" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block font-bold mb-1">Footer Struk Thermal</label>
+          <input id="pr-footer" type="text" value="${p.receiptFooter || ''}" placeholder="Terima kasih telah berbelanja..." class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+        </div>
+      </div>
+      <button onclick="saveShopProfile()" class="touch-btn px-6 py-3 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Profil Kedai</button>
+    </div>
+  `;
+}
+
+async function saveShopProfile() {
+  const p = AppState.profile;
+  p.shopName = document.getElementById('pr-name').value.trim();
+  p.slogan = document.getElementById('pr-slogan').value.trim();
+  p.address = document.getElementById('pr-address').value.trim();
+  p.phone = document.getElementById('pr-phone').value.trim();
+  p.email = document.getElementById('pr-email').value.trim();
+  p.ownerName = document.getElementById('pr-owner').value.trim();
+  p.website = document.getElementById('pr-web').value.trim();
+  p.receiptFooter = document.getElementById('pr-footer').value.trim();
+
+  await dbPut('profile', p);
+  updateBrandUI();
+  await logActivity('EDIT_PROFIL', `Memperbarui profil kedai: ${p.shopName || 'Teh Pedas Indonesia'}`);
+  triggerRealtimeAutoPush('Pembaruan profil kedai', true);
+  showToast('Profil kedai berhasil disimpan!', 'success');
+}
+
+// ============================================================================
+// 14. PENGATURAN, GOOGLE SHEETS REAL-TIME 2-WAY SYNC & BACKUP/RESTORE
+// ============================================================================
+const GOOGLE_APPS_SCRIPT_CODE = `/**
+ * BACKEND GOOGLE APPS SCRIPT - TEH PEDAS INDONESIA (18 SHEETS)
+ * 1. Buka Google Sheets -> Ekstensi -> Apps Script
+ * 2. Tempel kode ini, simpan (Ctrl+S), lalu Deploy -> New Deployment -> Web App
+ * 3. Execute as: Me | Who has access: Anyone (WAJIB Anyone!)
+ * 4. Salin URL Web App ke menu Pengaturan & Sync di aplikasi POS.
+ */
+const SHEET_NAMES = [
+  'Users', 'Profil_Kedai', 'Produk', 'Kategori', 'Transaksi',
+  'Detail_Transaksi', 'Promo', 'Detail_Promo', 'Barang',
+  'Stok_Masuk', 'Stok_Keluar', 'Mutasi_Stok', 'Kas_Masuk',
+  'Kas_Keluar', 'Pengeluaran', 'Laporan', 'Log_Aktivitas', 'Pengaturan'
+];
+
+function doGet(e) {
+  return ContentService.createTextOutput(JSON.stringify({
+    status: 'OK',
+    app: 'TEH PEDAS INDONESIA POS API',
+    timestamp: new Date().toISOString()
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
+    const payload = JSON.parse(raw);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    SHEET_NAMES.forEach(name => {
+      if (!ss.getSheetByName(name)) ss.insertSheet(name);
+    });
+
+    const data = payload.data || {};
+    if (data.profile) upsertSheetRows(ss.getSheetByName('Profil_Kedai'), [data.profile], 'id');
+    if (data.users) upsertSheetRows(ss.getSheetByName('Users'), data.users, 'id');
+    if (data.products) upsertSheetRows(ss.getSheetByName('Produk'), data.products, 'id');
+    if (data.promos) upsertSheetRows(ss.getSheetByName('Promo'), data.promos, 'id');
+    if (data.inventory) upsertSheetRows(ss.getSheetByName('Barang'), data.inventory, 'id');
+    if (data.stockMutations) upsertSheetRows(ss.getSheetByName('Mutasi_Stok'), data.stockMutations, 'id');
+    if (data.transactions) upsertSheetRows(ss.getSheetByName('Transaksi'), data.transactions, 'id');
+    if (data.cashEntries) {
+      upsertSheetRows(ss.getSheetByName('Kas_Masuk'), data.cashEntries.filter(c => c.type === 'IN'), 'id');
+      upsertSheetRows(ss.getSheetByName('Kas_Keluar'), data.cashEntries.filter(c => c.type === 'OUT'), 'id');
+    }
+    if (data.activityLogs) upsertSheetRows(ss.getSheetByName('Log_Aktivitas'), data.activityLogs, 'id');
+    if (data.settings) upsertSheetRows(ss.getSheetByName('Pengaturan'), [data.settings], 'id');
+
+    const cloudSnapshot = {
+      profile: readSheetObjects(ss.getSheetByName('Profil_Kedai'))[0] || null,
+      users: readSheetObjects(ss.getSheetByName('Users')),
+      products: readSheetObjects(ss.getSheetByName('Produk')),
+      promos: readSheetObjects(ss.getSheetByName('Promo')),
+      inventory: readSheetObjects(ss.getSheetByName('Barang')),
+      stockMutations: readSheetObjects(ss.getSheetByName('Mutasi_Stok')),
+      transactions: readSheetObjects(ss.getSheetByName('Transaksi')),
+      cashEntries: [
+        ...readSheetObjects(ss.getSheetByName('Kas_Masuk')),
+        ...readSheetObjects(ss.getSheetByName('Kas_Keluar'))
+      ]
+    };
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'SUCCESS',
+      syncedAt: new Date().toISOString(),
+      cloudData: cloudSnapshot
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ERROR',
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function upsertSheetRows(sheet, items, keyField) {
+  if (!sheet || !items || items.length === 0) return;
+  const serialized = items.map(obj => {
+    const flat = {};
+    Object.keys(obj).forEach(k => {
+      const val = obj[k];
+      flat[k] = (typeof val === 'object' && val !== null) ? JSON.stringify(val) : val;
+    });
+    return flat;
+  });
+
+  const headers = Object.keys(serialized[0]);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(headers);
+  }
+  const existingData = sheet.getDataRange().getValues();
+  const sheetHeaders = existingData[0];
+  const keyIdx = sheetHeaders.indexOf(keyField);
+  const rowMap = {};
+  for (let r = 1; r < existingData.length; r++) {
+    if (keyIdx >= 0 && existingData[r][keyIdx]) {
+      rowMap[String(existingData[r][keyIdx])] = r + 1;
+    }
+  }
+
+  serialized.forEach(item => {
+    const rowVals = sheetHeaders.map(h => item[h] !== undefined ? item[h] : '');
+    const idVal = String(item[keyField] || '');
+    if (idVal && rowMap[idVal]) {
+      sheet.getRange(rowMap[idVal], 1, 1, sheetHeaders.length).setValues([rowVals]);
+    } else {
+      sheet.appendRow(rowVals);
+    }
+  });
+}
+
+function readSheetObjects(sheet) {
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const data = sheet.getDataRange().getValues();
+  const headers = data[0];
+  const out = [];
+  for (let r = 1; r < data.length; r++) {
+    const obj = {};
+    headers.forEach((h, c) => {
+      let val = data[r][c];
+      if (typeof val === 'string' && (val.startsWith('[') || val.startsWith('{'))) {
+        try { val = JSON.parse(val); } catch (e) {}
+      }
+      obj[h] = val;
+    });
+    out.push(obj);
+  }
+  return out;
+}`;
+
+function renderSettingsPage(container) {
+  const s = AppState.settings;
+  const isLocalFileProtocol = window.location.protocol === 'file:';
+
+  container.innerHTML = `
+    <div class="space-y-5 max-w-4xl">
+      ${isLocalFileProtocol ? `
+        <div class="bg-amber-50 border-2 border-amber-300 rounded-3xl p-4 text-xs text-amber-950 space-y-1.5">
+          <div class="font-extrabold text-sm text-brand-maroon flex items-center gap-2">
+            <span>⚠️ Terdeteksi Membuka Aplikasi via File Lokal (file:///)</span>
+          </div>
+          <p>Browser seperti Chrome/Edge sering memblokir pembacaan respons Google Apps Script (<code>Failed to fetch</code>) jika file dibuka langsung dari folder komputer (<code>file:///</code>). Untuk sinkronisasi 2 arah penuh tanpa hambatan CORS, jalankan aplikasi melalui server web (misalnya <strong>VS Code Live Server</strong>, <strong>GitHub Pages</strong>, <strong>Netlify</strong>, atau <strong>Vercel</strong>).</p>
+        </div>
+      ` : ''}
+
+      <!-- Konfigurasi Google Sheets -->
+      <div class="bg-white rounded-3xl p-5 border border-red-100 shadow-xs space-y-4 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-extrabold text-base text-brand-maroon">Sinkronisasi Cloud Google Sheets (Auto-Sync 2 Arah)</h2>
+            <p class="text-gray-500 mt-0.5">Hubungkan URL Web App Google Apps Script untuk sinkronisasi real-time antar perangkat</p>
+          </div>
+          <span class="px-3 py-1 rounded-full font-extrabold bg-emerald-100 text-emerald-800">${s.lastSyncStatus || 'Siap'}</span>
+        </div>
+
+        <div>
+          <label class="block font-bold mb-1">URL Web App Google Apps Script</label>
+          <input id="set-url" type="url" value="${s.googleSheetsWebAppUrl || ''}" placeholder="https://script.google.com/macros/s/xxxxx/exec" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-mono text-xs" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold mb-1">Saldo Awal Kas (Rp)</label>
+            <input id="set-init-cash" type="number" value="${s.initialCashBalance || 0}" class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-300 font-semibold" />
+          </div>
+          <div>
+            <label class="block font-bold mb-1">Sinkronisasi Terakhir</label>
+            <input type="text" value="${s.lastSyncAt ? formatDateTime(s.lastSyncAt) : 'Belum pernah sinkronisasi'}" disabled class="w-full px-3.5 py-2.5 rounded-2xl border border-gray-200 bg-gray-50 text-gray-500 font-semibold" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+          <button onclick="saveAppSettings()" class="touch-btn px-5 py-2.5 rounded-2xl bg-brand-red text-white font-extrabold">Simpan Pengaturan</button>
+          <button onclick="testGoogleSheetsConnection()" class="touch-btn px-5 py-2.5 rounded-2xl bg-sky-600 text-white font-extrabold">Uji Koneksi Web App</button>
+          <button onclick="executeTwoWaySync('TWO_WAY_SYNC', true)" class="touch-btn px-5 py-2.5 rounded-2xl bg-emerald-600 text-white font-extrabold">Sinkronisasi 2-Arah Sekarang</button>
+          <button onclick="executeTwoWaySync('FORCE_PUSH', true)" class="touch-btn px-5 py-2.5 rounded-2xl bg-amber-500 text-brand-maroon font-extrabold">Kirim Semua Data ke Cloud</button>
+        </div>
+      </div>
+
+      <!-- Panduan Membuat Database Google Sheets -->
+      <div class="bg-white rounded-3xl p-5 border border-red-100 shadow-xs space-y-3 text-xs">
+        <h3 class="font-extrabold text-sm text-brand-maroon">Panduan Membuat Database Google Sheets (Otomatis 18 Tab)</h3>
+        <ol class="list-decimal pl-5 space-y-1.5 text-gray-700 leading-relaxed">
+          <li>Buka <strong>Google Sheets</strong> baru (misalnya beri nama <code>DB Teh Pedas</code>). Anda <strong>tidak perlu membuat tab secara manual</strong> karena skrip akan membuatkan 18 tab otomatis.</li>
+          <li>Klik menu <strong>Ekstensi (Extensions) &rarr; Apps Script</strong>.</li>
+          <li>Hapus seluruh kode bawaan <code>function myFunction() {}</code>, lalu klik tombol <strong>Salin Kode</strong> di bawah ini dan tempelkan ke editor Apps Script, kemudian tekan <strong>Ctrl + S</strong>.</li>
+          <li>Klik tombol biru <strong>Deploy &rarr; New deployment (Deployment baru)</strong>.</li>
+          <li>Pada bagian <em>Select type</em> (ikon roda gigi), pilih <strong>Web app</strong>.</li>
+          <li>Atur <strong>Execute as: Me</strong> dan pastikan <strong>Who has access: Anyone (Siapa saja)</strong> — <em>jangan pilih Only myself</em> agar tidak ditolak browser.</li>
+          <li>Klik <strong>Deploy</strong>, klik <strong>Authorize access</strong> (jika muncul peringatan Google, klik <em>Advanced &rarr; Go to ... (unsafe) &rarr; Allow</em>).</li>
+          <li>Salin <strong>Web app URL</strong> (yang berakhiran <code>/exec</code>), tempel ke kolom URL di atas, klik <strong>Simpan Pengaturan</strong>, lalu klik <strong>Kirim Semua Data ke Cloud</strong>.</li>
+        </ol>
+      </div>
+
+      <!-- Backup & Restore Lokal -->
+      <div class="bg-white rounded-3xl p-5 border border-red-100 shadow-xs space-y-3 text-xs">
+        <h3 class="font-extrabold text-sm text-brand-maroon">Backup & Restore Database Lokal (JSON)</h3>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="downloadLocalBackup()" class="touch-btn px-4 py-2.5 rounded-2xl bg-gray-800 text-white font-extrabold">Unduh File Backup (.json)</button>
+          <label class="touch-btn px-4 py-2.5 rounded-2xl bg-red-50 border border-red-200 text-brand-maroon font-extrabold cursor-pointer flex items-center">
+            <span>Restore dari File Backup</span>
+            <input type="file" accept=".json" onchange="restoreLocalBackup(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Source Code Google Apps Script -->
+      <div class="bg-white rounded-3xl p-5 border border-red-100 shadow-xs space-y-3 text-xs">
+        <div class="flex items-center justify-between">
+          <h3 class="font-extrabold text-sm text-brand-maroon">Source Code Backend Google Apps Script (18 Sheets)</h3>
+          <button onclick="copyAppsScriptCode()" class="px-3.5 py-1.5 rounded-xl bg-brand-gold text-brand-maroon font-extrabold">Salin Kode</button>
+        </div>
+        <textarea id="apps-script-textarea" readonly rows="10" class="w-full p-3 rounded-2xl bg-gray-900 text-emerald-300 font-mono text-[11px]">${GOOGLE_APPS_SCRIPT_CODE}</textarea>
+      </div>
+    </div>
+  `;
+}
+
+async function saveAppSettings() {
+  AppState.settings.googleSheetsWebAppUrl = document.getElementById('set-url').value.trim();
+  AppState.settings.initialCashBalance = Number(document.getElementById('set-init-cash').value) || 0;
+  await dbPut('settings', AppState.settings);
+  await logActivity('EDIT_PENGATURAN', 'Memperbarui konfigurasi URL Google Sheets & saldo awal');
+  showToast('Pengaturan berhasil disimpan!', 'success');
+}
+
+async function testGoogleSheetsConnection() {
+  const inputUrl = document.getElementById('set-url')?.value.trim();
+  if (inputUrl) {
+    AppState.settings.googleSheetsWebAppUrl = inputUrl;
+    await dbPut('settings', AppState.settings);
+  }
+  const url = (AppState.settings.googleSheetsWebAppUrl || '').trim();
+  if (!url) return showToast('Masukkan URL Web App terlebih dahulu!', 'warning');
+  if (!url.endsWith('/exec')) {
+    return showToast('URL Web App harus berakhiran /exec (bukan /dev atau link editor).', 'error');
+  }
+
+  try {
+    showToast('Menguji koneksi ke Google Apps Script...', 'info');
+    const res = await fetch(url, {
+      method: 'GET',
+      redirect: 'follow',
+      credentials: 'omit'
+    });
+    const json = await res.json();
+    if (json && json.status === 'OK') {
+      showToast('Koneksi BERHASIL! Server Apps Script aktif dan siap menerima data.', 'success');
+    } else {
+      showToast('URL merespons tetapi bukan JSON API POS. Pastikan kode Apps Script sudah di-Deploy.', 'warning');
+    }
+  } catch (err) {
+    if (window.location.protocol === 'file:') {
+      showToast('Browser memblokir CORS karena file dibuka via file:///. Jalankan via Live Server / Hosting HTTPS.', 'error');
+    } else {
+      showToast('Gagal terhubung: Pastikan akses Web App disetel ke "Anyone" (Siapa saja).', 'error');
+    }
+  }
+}
+
+function copyAppsScriptCode() {
+  const ta = document.getElementById('apps-script-textarea');
+  if (!ta) return;
+  ta.select();
+  document.execCommand('copy');
+  showToast('Kode Google Apps Script berhasil disalin!', 'success');
+}
+
+function downloadLocalBackup() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    profile: AppState.profile,
+    users: AppState.users,
+    products: AppState.products,
+    promos: AppState.promos,
+    inventory: AppState.inventory,
+    stockMutations: AppState.stockMutations,
+    transactions: AppState.transactions,
+    cashEntries: AppState.cashEntries,
+    settings: AppState.settings
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Backup_TehPedas_${todayStr()}.json`;
+  a.click();
+  showToast('File backup JSON berhasil diunduh!', 'success');
+}
+
+async function restoreLocalBackup(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (data.profile) { AppState.profile = data.profile; await dbPut('profile', data.profile); }
+    if (Array.isArray(data.users)) { await dbClear('users'); for (const u of data.users) await dbPut('users', u); AppState.users = data.users; }
+    if (Array.isArray(data.products)) { await dbClear('products'); for (const p of data.products) await dbPut('products', p); AppState.products = data.products; }
+    if (Array.isArray(data.promos)) { await dbClear('promos'); for (const pr of data.promos) await dbPut('promos', pr); AppState.promos = data.promos; }
+    if (Array.isArray(data.inventory)) { await dbClear('inventory'); for (const i of data.inventory) await dbPut('inventory', i); AppState.inventory = data.inventory; }
+    if (Array.isArray(data.transactions)) { await dbClear('transactions'); for (const t of data.transactions) await dbPut('transactions', t); AppState.transactions = data.transactions; }
+    if (Array.isArray(data.cashEntries)) { await dbClear('cashEntries'); for (const c of data.cashEntries) await dbPut('cashEntries', c); AppState.cashEntries = data.cashEntries; }
+    updateBrandUI();
+    showToast('Database berhasil dipulihkan dari file backup!', 'success');
+    navigateTo(AppState.currentPage);
+  } catch (err) {
+    showToast('File backup tidak valid: ' + err.message, 'error');
+  }
+}
+
+// ============================================================================
+// 15. ENGINE SINKRONISASI 2 ARAH REAL-TIME & DIALOG KONFIRMASI
+// ============================================================================
+function updatePendingSyncBadge() {
+  const unsyncedCount =
+    AppState.transactions.filter(t => !t.synced).length +
+    AppState.cashEntries.filter(c => !c.synced).length +
+    AppState.stockMutations.filter(m => !m.synced).length;
+
+  const badge = document.getElementById('pending-sync-badge');
+  if (badge) {
+    badge.textContent = unsyncedCount;
+    badge.classList.toggle('hidden', unsyncedCount === 0);
+  }
+
+  const statusText = document.getElementById('sync-status-text');
+  const dot = document.getElementById('sync-dot');
+  if (statusText && dot) {
+    if (!navigator.onLine) {
+      statusText.textContent = `Offline • Antrean (${unsyncedCount})`;
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+    } else if (AppState.isSyncing) {
+      statusText.textContent = 'Menyinkronkan...';
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping';
+    } else {
+      statusText.textContent = unsyncedCount > 0 ? `Online • Antrean (${unsyncedCount})` : 'Online • Tersinkron';
+      dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+    }
+  }
+}
+
+function openSyncConfirmationModal() {
+  const unsyncedCount =
+    AppState.transactions.filter(t => !t.synced).length +
+    AppState.cashEntries.filter(c => !c.synced).length +
+    AppState.stockMutations.filter(m => !m.synced).length;
+
+  openModal(`
+    <div class="p-5 space-y-4 text-xs">
+      <div class="pr-8">
+        <h3 class="font-extrabold text-base text-brand-maroon">Konfirmasi Sinkronisasi Data 2 Arah</h3>
+        <p class="text-gray-500 mt-1">Pilih metode sinkronisasi antara perangkat lokal (IndexedDB) dan Google Sheets.</p>
+      </div>
+      <div class="p-3 rounded-2xl bg-amber-50 border border-amber-200 space-y-1">
+        <div class="flex justify-between"><span>Status Jaringan:</span><span class="font-extrabold">${navigator.onLine ? 'ONLINE' : 'OFFLINE'}</span></div>
+        <div class="flex justify-between"><span>Antrean Lokal Belum Terkirim:</span><span class="font-extrabold text-brand-red">${unsyncedCount} item</span></div>
+        <div class="flex justify-between"><span>Sinkronisasi Terakhir:</span><span class="font-bold">${AppState.settings.lastSyncAt ? formatDateTime(AppState.settings.lastSyncAt) : '-'}</span></div>
+      </div>
+      <div class="space-y-2">
+        <button onclick="closeModal(); executeTwoWaySync('TWO_WAY_SYNC', true);" class="w-full touch-btn p-3 rounded-2xl bg-emerald-600 text-white font-extrabold text-left">
+          <div>1. Sinkronisasi 2 Arah (Direkomendasikan)</div>
+          <div class="text-[10px] font-normal text-emerald-100">Kirim antrean lokal ke Google Sheets & tarik pembaruan terbaru ke perangkat ini.</div>
+        </button>
+        <button onclick="closeModal(); executeTwoWaySync('PULL_ONLY', true);" class="w-full touch-btn p-3 rounded-2xl bg-sky-600 text-white font-extrabold text-left">
+          <div>2. Tarik Data (Google Sheets -> Lokal)</div>
+          <div class="text-[10px] font-normal text-sky-100">Perbarui data lokal dengan catatan terbaru dari spreadsheet.</div>
+        </button>
+        <button onclick="closeModal(); executeTwoWaySync('FORCE_PUSH', true);" class="w-full touch-btn p-3 rounded-2xl bg-brand-red text-white font-extrabold text-left">
+          <div>3. Kirim Semua Data (Lokal -> Google Sheets)</div>
+          <div class="text-[10px] font-normal text-red-100">Unggah seluruh master data & transaksi lokal ke cloud.</div>
+        </button>
+      </div>
+    </div>
+  `);
+}
+
+function triggerRealtimeAutoPush(reason = '', silent = true) {
+  updatePendingSyncBadge();
+  if (!AppState.settings.googleSheetsWebAppUrl || !navigator.onLine) return;
+  if (AppState.autoPushTimer) clearTimeout(AppState.autoPushTimer);
+  AppState.autoPushTimer = setTimeout(() => {
+    executeTwoWaySync('TWO_WAY_SYNC', !silent);
+  }, 1200);
+}
+
+function startRealtimePollingEngine() {
+  if (AppState.pollingTimer) clearInterval(AppState.pollingTimer);
+  const intervalMs = Math.max(10, Number(AppState.settings.realtimePollingIntervalSec) || 15) * 1000;
+  AppState.pollingTimer = setInterval(() => {
+    if (!AppState.currentUser || !navigator.onLine || !AppState.settings.googleSheetsWebAppUrl) return;
+    const isModalOpen = !document.getElementById('modal-overlay')?.classList.contains('hidden');
+    if (isModalOpen || AppState.cart.length > 0) return;
+    executeTwoWaySync('TWO_WAY_SYNC', false);
+  }, intervalMs);
+}
+
+async function executeTwoWaySync(mode = 'TWO_WAY_SYNC', notifyUser = false) {
+  const inputEl = document.getElementById('set-url');
+  if (inputEl && inputEl.value.trim()) {
+    AppState.settings.googleSheetsWebAppUrl = inputEl.value.trim();
+    await dbPut('settings', AppState.settings);
+  }
+
+  const url = (AppState.settings.googleSheetsWebAppUrl || '').trim();
+  if (!url) {
+    if (notifyUser) showToast('URL Web App Google Sheets belum diisi di menu Pengaturan & Sync.', 'warning');
+    return;
+  }
+  if (!url.endsWith('/exec')) {
+    if (notifyUser) showToast('Format URL salah: Pastikan URL Web App berakhiran /exec', 'error');
+    return;
+  }
+  if (!navigator.onLine) {
+    if (notifyUser) showToast('Perangkat sedang offline. Data akan otomatis disinkronkan saat online.', 'warning');
+    return;
+  }
+  if (AppState.isSyncing) return;
+
+  AppState.isSyncing = true;
+  updatePendingSyncBadge();
+
+  const payload = {
+    action: mode,
+    data: mode === 'PULL_ONLY' ? {} : {
+      profile: AppState.profile,
+      users: AppState.users,
+      products: AppState.products,
+      promos: AppState.promos,
+      inventory: AppState.inventory,
+      stockMutations: mode === 'FORCE_PUSH' ? AppState.stockMutations : AppState.stockMutations.filter(m => !m.synced),
+      transactions: mode === 'FORCE_PUSH' ? AppState.transactions : AppState.transactions.filter(t => !t.synced),
+      cashEntries: mode === 'FORCE_PUSH' ? AppState.cashEntries : AppState.cashEntries.filter(c => !c.synced),
+      activityLogs: AppState.activityLogs.slice(0, 50),
+      settings: AppState.settings
+    }
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      redirect: 'follow',
+      credentials: 'omit',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    const json = await res.json();
+
+    if (json.status === 'SUCCESS') {
+      for (const tx of AppState.transactions) {
+        if (!tx.synced) { tx.synced = true; await dbPut('transactions', tx); }
+      }
+      for (const ce of AppState.cashEntries) {
+        if (!ce.synced) { ce.synced = true; await dbPut('cashEntries', ce); }
+      }
+      for (const mut of AppState.stockMutations) {
+        if (!mut.synced) { mut.synced = true; await dbPut('stockMutations', mut); }
+      }
+
+      if (json.cloudData) {
+        await mergeCloudSnapshotToLocal(json.cloudData);
+      }
+
+      AppState.settings.lastSyncAt = new Date().toISOString();
+      AppState.settings.lastSyncStatus = 'Tersinkron Real-Time';
+      await dbPut('settings', AppState.settings);
+
+      if (notifyUser) showToast('Sinkronisasi 2 arah dengan Google Sheets berhasil!', 'success');
+    } else if (notifyUser) {
+      showToast('Respons server: ' + (json.message || 'Gagal sinkronisasi'), 'error');
+    }
+  } catch (err) {
+    // Fallback kirim satu arah (no-cors) jika dibuka dari file:/// agar data tetap masuk ke Google Sheets
+    if (window.location.protocol === 'file:' && mode !== 'PULL_ONLY') {
+      try {
+        await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        AppState.settings.lastSyncAt = new Date().toISOString();
+        AppState.settings.lastSyncStatus = 'Terkirim via Mode Lokal (file://)';
+        await dbPut('settings', AppState.settings);
+        if (notifyUser) {
+          showToast('Data dikirim ke Google Sheets! Silakan cek tab di Spreadsheet Anda (gunakan Live Server/Hosting untuk tarik data 2-arah).', 'warning');
+        }
+      } catch (e2) {
+        if (notifyUser) showToast('Gagal terhubung ke Google Sheets: Pastikan akses Web App = "Anyone".', 'error');
+      }
+    } else if (notifyUser) {
+      showToast('Gagal terhubung ke Google Sheets: Pastikan Web App di-Deploy dengan akses "Anyone" (Siapa saja).', 'error');
+    }
+  } finally {
+    AppState.isSyncing = false;
+    updatePendingSyncBadge();
+  }
+}
+
+async function mergeCloudSnapshotToLocal(cloud) {
+  let changed = false;
+  if (Array.isArray(cloud.transactions)) {
+    const localIds = new Set(AppState.transactions.map(t => t.id));
+    for (const ct of cloud.transactions) {
+      if (ct && ct.id && !localIds.has(ct.id)) {
+        ct.synced = true;
+        AppState.transactions.push(ct);
+        await dbPut('transactions', ct);
+        changed = true;
+      }
+    }
+    AppState.transactions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  if (Array.isArray(cloud.cashEntries)) {
+    const localIds = new Set(AppState.cashEntries.map(c => c.id));
+    for (const cc of cloud.cashEntries) {
+      if (cc && cc.id && !localIds.has(cc.id)) {
+        cc.synced = true;
+        AppState.cashEntries.push(cc);
+        await dbPut('cashEntries', cc);
+        changed = true;
+      }
+    }
+    AppState.cashEntries.sort((a, b) => new Date(b.date) - new Date(a.date));
+  }
+
+  if (Array.isArray(cloud.inventory) && cloud.inventory.length > 0) {
+    const localIds = new Set(AppState.inventory.map(i => i.id));
+    for (const ci of cloud.inventory) {
+      if (ci && ci.id && !localIds.has(ci.id)) {
+        AppState.inventory.push(ci);
+        await dbPut('inventory', ci);
+        changed = true;
+      }
+    }
+  }
+
+  if (changed && AppState.currentUser && AppState.currentPage !== 'pos') {
+    navigateTo(AppState.currentPage);
+  }
+}
+
+window.addEventListener('online', () => {
+  updatePendingSyncBadge();
+  triggerRealtimeAutoPush('Koneksi internet kembali online', false);
+});
+
+window.addEventListener('offline', () => {
+  updatePendingSyncBadge();
+  showToast('Mode Offline aktif. Transaksi tetap tersimpan di perangkat.', 'warning');
+});
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && AppState.currentUser && navigator.onLine) {
+    executeTwoWaySync('TWO_WAY_SYNC', false);
+  }
+});
+
+// ============================================================================
+// 16. INISIALISASI APLIKASI SAAT HALAMAN DIMUAT
+// ============================================================================
+window.onload = async function () {
+  try {
+    await seedAndLoadDatabase();
+    updateBrandUI();
+    updatePendingSyncBadge();
+
+    const savedEmail = localStorage.getItem('tpi_logged_in_email');
+    if (savedEmail) {
+      const user = AppState.users.find(u => u.email.toLowerCase() === savedEmail.toLowerCase() && u.active);
+      if (user) {
+        document.getElementById('login-email-input').value = user.email;
+        await handleGoogleOAuthLogin();
+      }
+    }
+    if (window.lucide) lucide.createIcons();
+  } catch (err) {
+    console.error('Init error:', err);
+    showToast('Gagal memuat database lokal: ' + err.message, 'error');
+  }
+};
+</script>
+</body>
+</html>
