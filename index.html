@@ -408,6 +408,16 @@
       });
     }
 
+    async function dbDelete(storeName, id) {
+      const db = await openDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(storeName, 'readwrite');
+        const req = tx.objectStore(storeName).delete(id);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
     async function dbClear(storeName) {
       const db = await openDB();
       return new Promise((resolve, reject) => {
@@ -1419,7 +1429,8 @@
                       <button onclick='showReceiptModal(${JSON.stringify(t).replace(/'/g, "&#39;")})' class="px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 font-bold text-[11px]">Struk</button>
                       ${role === 'ADMIN' ? `
                         <button onclick="openEditTransactionModal('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px]">Edit</button>
-                        ${t.status === 'COMPLETED' ? `<button onclick="openCancelTransactionModal('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Batal</button>` : ''}
+                        ${t.status === 'COMPLETED' ? `<button onclick="openCancelTransactionModal('${t.id}')" class="px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px]">Batal</button>` : ''}
+                        <button onclick="openDeleteRowModal('transactions', '${t.id}', 'Transaksi ${escapeHtml(t.trxNumber)}')" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Hapus</button>
                       ` : ''}
                     </td>
                   </tr>
@@ -1555,9 +1566,9 @@
                         <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${p.active ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-500'}">
                           ${p.active ? 'AKTIF' : 'NONAKTIF'}
                         </span>
-                      </td>
-                      <td class="py-3 text-right">
-                        <button onclick="openProductFormModal('${p.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-[11px]">Edit</button>
+                      <td class="py-3 text-right space-x-1">
+                        <button onclick="openProductFormModal('${p.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px]">Edit</button>
+                        <button onclick="openDeleteRowModal('products', '${p.id}', 'Produk ${escapeHtml(p.name)}')" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Hapus</button>
                       </td>
                     </tr>
                   `;
@@ -1781,8 +1792,9 @@
                         </span>
                       </td>
                       ${role === 'ADMIN' ? `
-                        <td class="py-3 text-right">
-                          <button onclick="openEditInventoryModal('${item.id}')" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-[11px]">Edit</button>
+                        <td class="py-3 text-right space-x-1">
+                          <button onclick="openEditInventoryModal('${item.id}')" class="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px]">Edit</button>
+                          <button onclick="openDeleteRowModal('inventory', '${item.id}', 'Barang ${escapeHtml(item.name)} (${escapeHtml(item.spicyLevel || 'Level 0')})')" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Hapus</button>
                         </td>
                       ` : ''}
                     </tr>
@@ -2114,8 +2126,9 @@
                     <td class="py-3">${escapeHtml(c.paymentMethod)}</td>
                     <td class="py-3 text-right font-black ${c.type === 'MASUK' ? 'text-emerald-700' : 'text-red-700'}">${formatRp(c.amount)}</td>
                     ${role === 'ADMIN' ? `
-                      <td class="py-3 text-right">
-                        <button onclick="openEditCashEntryModal('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-[11px]">Edit</button>
+                      <td class="py-3 text-right space-x-1">
+                        <button onclick="openEditCashEntryModal('${c.id}')" class="px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px]">Edit</button>
+                        <button onclick="openDeleteRowModal('cashEntries', '${c.id}', 'Catatan Kas ${escapeHtml(c.description)}')" class="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Hapus</button>
                       </td>
                     ` : ''}
                   </tr>
@@ -2347,9 +2360,9 @@
                     <td class="py-3 font-black">${escapeHtml(u.name)}</td>
                     <td class="py-3 font-mono">${escapeHtml(u.email)}</td>
                     <td class="py-3"><span class="px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-black">${escapeHtml(u.role)}</span></td>
-                    <td class="py-3">${u.active ? '<span class="text-emerald-700 font-bold">Aktif</span>' : '<span class="text-red-600 font-bold">Nonaktif</span>'}</td>
-                    <td class="py-3 text-right">
-                      <button onclick="openUserFormModal('${u.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 font-bold text-[11px]">Edit</button>
+                    <td class="py-3 text-right space-x-1">
+                      <button onclick="openUserFormModal('${u.id}')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px]">Edit</button>
+                      ${u.email !== AppState.currentUser?.email ? `<button onclick="openDeleteRowModal('users', '${u.id}', 'Pengguna ${escapeHtml(u.name)}')" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px]">Hapus</button>` : ''}
                     </td>
                   </tr>
                 `).join('')}
@@ -2422,6 +2435,63 @@
       closeModal();
       renderActivePage();
       showToast('Data pengguna tersimpan di Google Sheets.', 'success');
+    }
+
+    function openDeleteRowModal(entityType, rowId, labelText) {
+      if (AppState.currentUser?.role !== 'ADMIN') {
+        showToast('Hanya akun ADMIN (Owner) yang dapat menghapus baris data!', 'error');
+        return;
+      }
+      openModal(`
+        <div class="space-y-4">
+          <div class="w-12 h-12 rounded-2xl bg-red-100 text-red-700 flex items-center justify-center font-black text-xl">!</div>
+          <div>
+            <h3 class="text-lg font-black text-[#6A040F]">Konfirmasi Hapus Baris Data</h3>
+            <p class="text-xs text-gray-600 mt-1 leading-relaxed">
+              Apakah Anda yakin ingin menghapus permanen <b>${escapeHtml(labelText)}</b> dari database lokal dan Google Sheets? Tindakan ini akan dicatat pada log audit Admin.
+            </p>
+          </div>
+          <div class="flex gap-2.5 pt-1">
+            <button type="button" onclick="confirmDeleteRow('${entityType}', '${rowId}', '${escapeHtml(labelText)}')"
+              class="flex-1 py-3 rounded-2xl bg-red-700 hover:bg-red-800 text-white font-black text-xs shadow-md">
+              Ya, Hapus Permanen
+            </button>
+            <button type="button" onclick="closeModal()"
+              class="px-5 py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs">
+              Batal
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    async function confirmDeleteRow(entityType, rowId, labelText) {
+      if (AppState.currentUser?.role !== 'ADMIN') return;
+
+      let sheetTargets = [];
+      if (entityType === 'transactions') {
+        AppState.transactions = AppState.transactions.filter(x => x.id !== rowId);
+        sheetTargets = ['Transaksi'];
+      } else if (entityType === 'products') {
+        AppState.products = AppState.products.filter(x => x.id !== rowId);
+        sheetTargets = ['Produk'];
+      } else if (entityType === 'inventory') {
+        AppState.inventory = AppState.inventory.filter(x => x.id !== rowId);
+        sheetTargets = ['Barang'];
+      } else if (entityType === 'cashEntries') {
+        AppState.cashEntries = AppState.cashEntries.filter(x => x.id !== rowId);
+        sheetTargets = ['Kas_Masuk', 'Kas_Keluar'];
+      } else if (entityType === 'users') {
+        AppState.users = AppState.users.filter(x => x.id !== rowId);
+        sheetTargets = ['Users'];
+      }
+
+      await dbDelete(entityType, rowId);
+      await logActivity('HAPUS_DATA', `Admin menghapus baris data: ${labelText} (ID: ${rowId})`);
+      writeDirectToSheets('DELETE_ROW', { id: rowId, sheets: sheetTargets }, false);
+
+      closeModal();
+      renderActivePage();
     }
 
     function renderProfilePage(container) {
@@ -2552,6 +2622,13 @@ function doPost(e) {
     });
 
     const data = payload.data || {};
+
+    if (payload.action === 'DELETE_ROW' && data.id && Array.isArray(data.sheets)) {
+      data.sheets.forEach(sName => {
+        const sh = ss.getSheetByName(sName);
+        if (sh) deleteRowById(sh, String(data.id));
+      });
+    }
 
     if (data.profile) {
       upsertDirectRows(ss.getSheetByName('Profil_Kedai'), ['id','shopName','logo','address','phone','email','ownerName','defaultCashier','slogan','website','socialMedia','currency','dateFormat','receiptFooter','updatedAt'], [data.profile]);
@@ -2684,6 +2761,15 @@ function upsertDirectRows(sheet, headers, rows) {
       sheet.appendRow(rowArr);
     }
   });
+}
+
+function deleteRowById(sheet, targetId) {
+  const vals = sheet.getDataRange().getValues();
+  for (let i = vals.length - 1; i >= 1; i--) {
+    if (String(vals[i][0]) === targetId) {
+      sheet.deleteRow(i + 1);
+    }
+  }
 }
 
 function readSheetObjects(sheet) {
