@@ -2052,8 +2052,13 @@
 
         <!-- RIWAYAT MUTASI STOK -->
         <div class="bg-white rounded-3xl border border-red-100 overflow-hidden">
-          <div class="p-4 sm:p-5 border-b border-gray-100">
+          <div class="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between gap-2">
             <h3 class="font-black text-sm text-[#6A040F]">Riwayat Mutasi Stok (${AppState.stockMutations.length})</h3>
+            ${isAdmin && AppState.stockMutations.length > 0 ? `
+              <button type="button" onclick="openClearMutationsModal()" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px] cursor-pointer">
+                Kosongkan Riwayat
+              </button>
+            ` : ''}
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -2067,11 +2072,12 @@
                   <th class="p-3.5">Keluar</th>
                   <th class="p-3.5">Sisa</th>
                   <th class="p-3.5">Oleh</th>
+                  ${isAdmin ? '<th class="p-3.5 text-right">Aksi</th>' : ''}
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100">
                 ${AppState.stockMutations.length === 0 ? `
-                  <tr><td colspan="8" class="p-6 text-center text-gray-400">Belum ada riwayat mutasi stok.</td></tr>
+                  <tr><td colspan="${isAdmin ? 9 : 8}" class="p-6 text-center text-gray-400">Belum ada riwayat mutasi stok.</td></tr>
                 ` : AppState.stockMutations.slice(0, 50).map(m => `
                   <tr>
                     <td class="p-3.5 text-gray-600 whitespace-nowrap">${formatDateTime(m.createdAt)}</td>
@@ -2082,6 +2088,12 @@
                     <td class="p-3.5 font-black text-red-700">${m.qtyOut > 0 ? '-' + m.qtyOut : '-'}</td>
                     <td class="p-3.5 font-black">${m.remainingStock}</td>
                     <td class="p-3.5 text-gray-500">${escapeHtml(m.userName)}</td>
+                    ${isAdmin ? `
+                      <td class="p-3.5 text-right">
+                        <button type="button" onclick="openDeleteRowModal('stockMutations', '${m.id}', 'Mutasi ${escapeHtml(m.itemName)} (${escapeHtml(m.spicyLevel || 'Level 0')})', 'Mutasi_Stok')"
+                          class="px-2.5 py-1 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 font-bold text-[11px] cursor-pointer">Hapus</button>
+                      </td>
+                    ` : ''}
                   </tr>
                 `).join('')}
               </tbody>
@@ -2089,6 +2101,33 @@
           </div>
         </div>
       `;
+    }
+
+    function openClearMutationsModal() {
+      if (AppState.currentUser?.role !== 'ADMIN') return;
+      openModal(`
+        <div class="space-y-4">
+          <h3 class="font-black text-base text-[#B71C1C]">Kosongkan Semua Riwayat Mutasi Stok?</h3>
+          <p class="text-xs text-gray-700">Seluruh baris pada Riwayat Mutasi Stok (lokal &amp; tab <b>Mutasi_Stok</b> Google Sheets) akan dikosongkan.</p>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="closeModal()" class="py-3 rounded-2xl bg-gray-100 font-bold text-xs cursor-pointer">Batal</button>
+            <button type="button" onclick="confirmClearAllMutations()" class="py-3 rounded-2xl bg-[#B71C1C] text-white font-black text-xs cursor-pointer">Ya, Kosongkan</button>
+          </div>
+        </div>
+      `, 'max-w-sm');
+    }
+
+    async function confirmClearAllMutations() {
+      const oldList = [...AppState.stockMutations];
+      AppState.stockMutations = [];
+      await dbReplaceAll('stockMutations', []);
+      for (const m of oldList) {
+        deleteRowInSheets('Mutasi_Stok', m.id);
+      }
+      await logActivity('KOSONGKAN_MUTASI', 'Admin mengosongkan seluruh riwayat mutasi stok');
+      closeModal();
+      renderInventoryPage(document.getElementById('main-content'));
+      showToast('Riwayat mutasi stok berhasil dikosongkan.', 'success');
     }
 
     function openInventoryFormModal(itemId = '') {
@@ -3293,25 +3332,21 @@ function buildJsonResponse(obj) {
             AppState.promos = cd.promos;
             await dbReplaceAll('promos', AppState.promos);
           }
-          if (Array.isArray(cd.inventory) && cd.inventory.length > 0) {
+          if (Array.isArray(cd.inventory)) {
             AppState.inventory = cd.inventory;
             deduplicateLocalCollections();
             await dbReplaceAll('inventory', AppState.inventory);
           }
-          if (Array.isArray(cd.stockMutations) && cd.stockMutations.length > 0) {
+          if (Array.isArray(cd.stockMutations)) {
             AppState.stockMutations = cd.stockMutations;
             await dbReplaceAll('stockMutations', AppState.stockMutations);
           }
-          if (Array.isArray(cd.transactions) && cd.transactions.length > 0) {
+          if (Array.isArray(cd.transactions)) {
             AppState.transactions = cd.transactions;
             await dbReplaceAll('transactions', AppState.transactions);
           }
-          const combinedCash = [
-            ...(Array.isArray(cd.cashIn) ? cd.cashIn : []),
-            ...(Array.isArray(cd.cashOut) ? cd.cashOut : [])
-          ];
-          if (combinedCash.length > 0) {
-            AppState.cashEntries = combinedCash;
+          if (Array.isArray(cd.cashIn) && Array.isArray(cd.cashOut)) {
+            AppState.cashEntries = [...cd.cashIn, ...cd.cashOut];
             await dbReplaceAll('cashEntries', AppState.cashEntries);
           }
 
